@@ -624,3 +624,32 @@ button { font-family: inherit; cursor: pointer; transition: 0.2s; border: none; 
 #mobile-toggle:active { transform: scale(.96); }
 
 .stat-info .value .stat-sub { font-size: .8rem; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+
+/* ==========================================================================
+   14. PERBAIKAN TABLET (laporan pengguna: kolom Sabtu keluar panel, dropdown lonceng tertimpa)
+   ========================================================================== */
+/* Kolom kalender selalu sama lebar: isi sel (label "10 Res") tidak boleh mendorong kolom keluar panel */
+.calendar-days, .calendar-weekdays { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendar-day { min-width: 0; overflow: hidden; }
+.reservation-count { max-width: 100%; overflow: hidden; text-overflow: clip; box-sizing: border-box; }
+
+/* Tablet (sidebar masih tampil): sidebar lebih ramping, sel & label lebih ringkas */
+@media (min-width: 769px) and (max-width: 1100px) {
+  :root { --sidebar-w: 220px; }
+  .main-content { padding: 22px 18px; }
+  .calendar-days { gap: 6px; }
+  .calendar-day { min-height: 76px; padding: 6px 2px; }
+  .reservation-count { font-size: 0.68rem; padding: 2px 5px; }
+  .nav-item { font-size: 0.9rem; }
+}
+
+/* Header (lonceng + dropdown) selalu di atas konten; dropdown latar putih solid agar tidak tembus/tertimpa di Chrome Android */
+.top-header { position: relative; z-index: 60; }
+#notification-dropdown.glass-dropdown, #sort-dropdown.glass-dropdown { background: #fff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+/* Lonceng di HP: dropdown tampil sebagai panel di bawah header HP (sebelumnya tidak pernah terlihat karena induknya disembunyikan) */
+#notification-dropdown.dd-mobile { position: fixed !important; top: 74px !important; left: 12px; right: 12px !important; width: auto !important; max-height: 70vh; overflow-y: auto; z-index: 1200 !important; border-radius: 16px; }
+@media (min-width: 769px) and (max-width: 1100px) {
+  .sidebar-brand, .sidebar-brand * { white-space: nowrap; }
+  .sidebar-brand { font-size: 1.25rem; }
+  .sidebar .nav-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .86rem; padding-left: 14px; padding-right: 10px; }
+}

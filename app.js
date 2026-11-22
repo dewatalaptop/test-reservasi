@@ -2403,6 +2403,11 @@ function forceSync() {
 function toggleNotificationDropdown(e) { 
     e.stopPropagation(); 
     const d = document.getElementById('notification-dropdown'); 
+    // Dropdown ada di header desktop yang disembunyikan di HP: di HP pindahkan ke <body> agar lonceng di header HP bisa membukanya.
+    if (!d._home) d._home = d.parentNode;
+    const host = window.innerWidth <= 768 ? document.body : d._home;
+    if (d.parentNode !== host) host.appendChild(d);
+    d.classList.toggle('dd-mobile', host === document.body);
     d.style.display = d.style.display === 'block' ? 'none' : 'block'; 
 }
 window.addEventListener('click', () => { 
