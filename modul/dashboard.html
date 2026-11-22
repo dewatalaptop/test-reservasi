@@ -1621,7 +1621,7 @@ async function showApproveDpDialog(id, r, menus) {
 // ═══════════════════════════════════════════
 function listenReservations() {
   unsubReservations = db.collection('reservations').onSnapshot(snap => {
-    reservationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    reservationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.status !== 'batal');   // [test-reservasi] reservasi batal tidak dihitung
     renderDashboardStats();
     renderCalendar();
     renderReminders();

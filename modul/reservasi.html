@@ -1011,6 +1011,7 @@
             dataReservasi = {};
             snapshot.forEach(doc => {
               const r = { id: doc.id, ...doc.data() };
+              if (r.status === 'batal') return;   // [test-reservasi] dibatalkan dari aplikasi induk: tidak tampil di kalender
               // Format Key: "MM-DD" untuk memudahkan grouping
               const dateKey = r.date.substring(5);
               

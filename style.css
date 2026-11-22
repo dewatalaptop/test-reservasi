@@ -585,3 +585,42 @@ button { font-family: inherit; cursor: pointer; transition: 0.2s; border: none; 
 .mod-section { padding: 0 !important; }
 .mod-frame { display: block; width: 100%; min-height: 420px; border: 0; border-radius: 16px; background: rgba(255,255,255,.85); box-shadow: 0 8px 30px rgba(0,0,0,.08); }
 @media (max-width: 768px) { .mod-frame { border-radius: 10px; } }
+
+
+/* ==========================================================================
+   13. PERBAIKAN UI (audit Nov 2026)
+   ========================================================================== */
+/* Judul halaman terbaca di atas foto latar (sebelumnya teks gelap tenggelam di langit gelap) */
+.top-header .header-left { background: rgba(255,255,255,.78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); padding: 10px 20px; border-radius: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.06); }
+.header-left small { color: #475569; }
+
+/* Tombol Keluar di sidebar (sebelumnya tanpa gaya: tampil seperti tombol bawaan kecil) */
+.sidebar-footer .btn-logout { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 14px; border-radius: 12px; background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: .9rem; }
+.sidebar-footer .btn-logout:hover { background: #fecaca; transform: translateY(-1px); }
+
+/* Detail tanggal: tombol aksi sebaris (sebelumnya bertumpuk vertikal), tombol cetak berwarna, ikon cari di dalam kolom */
+.detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn-icon.print { background: #64748b; }
+.search-wrapper { position: relative; margin-bottom: 16px; }
+.search-wrapper > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.search-wrapper > input { padding-left: 40px !important; width: 100%; }
+#reservation-view-container { scroll-margin-top: 90px; }      /* judul detail tidak tertutup header HP saat digulir otomatis */
+
+/* Inbox: lencana sumber tidak melar; tombol berlabel agar Tolak dan Setujui tidak tertukar */
+.request-header { align-items: flex-start; gap: 10px; }
+.req-via { align-self: flex-start; white-space: nowrap; }
+.req-actions .btn-icon { height: 44px; gap: 6px; font-size: .95rem; font-weight: 700; }
+.req-actions .act-lbl { font-size: .85rem; }
+
+/* Kartu KPI analisis: "Rp" dan angka tetap satu baris */
+.kpi-grid .stat-info .value { white-space: nowrap; word-break: normal; font-size: clamp(1.05rem, 1.7vw, 1.45rem) !important; }
+@media (max-width: 768px) { .kpi-grid .stat-info .value { font-size: clamp(.95rem, 4.2vw, 1.2rem) !important; } }
+
+/* Kalender: label "3 Res" tidak terpecah dua baris di HP */
+.reservation-count { white-space: nowrap; }
+
+/* Tombol menu ☰ di header HP (sebelumnya kotak abu bawaan) */
+#mobile-toggle { width: 42px; height: 42px; min-height: 42px; border-radius: 12px; background: rgba(255,255,255,.85); color: var(--text-main); font-size: 1.15rem; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+#mobile-toggle:active { transform: scale(.96); }
+
+.stat-info .value .stat-sub { font-size: .8rem; font-weight: 600; color: var(--text-muted); margin-left: 4px; }

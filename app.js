@@ -293,6 +293,8 @@ function switchTab(tabId) {
         else if(tabId === 'inbox') tEl.innerText = "Inbox Request";
         else if(tabId === 'data') tEl.innerText = "Data Master";
         else if(tabId === 'analysis') tEl.innerText = "Analisis Bisnis";
+        else if(tabId === 'broadcast') tEl.innerText = "Broadcast WA";
+        else if(tabId === 'settings') tEl.innerText = "Pengaturan";
         else if(tabId === 'modDash') tEl.innerText = "Dasbor Admin";
         else if(tabId === 'modResv') tEl.innerText = "Reservasi V6";
         else tEl.innerText = tabId.charAt(0).toUpperCase() + tabId.slice(1);
@@ -541,14 +543,14 @@ function renderInboxUI() {
             </div>` : ''}
             
             <div class="req-actions" style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;">
-                <button class="btn-icon whatsapp" style="width:100%; border-radius:10px;" onclick="prepareInboxChat('${escapeForJsAttr(r.id)}')" title="Hubungi Pelanggan">
-                    <i class="fab fa-whatsapp"></i>
+                <button class="btn-icon whatsapp" style="width:100%; border-radius:10px;" onclick="prepareInboxChat('${escapeForJsAttr(r.id)}')" title="Hubungi Pelanggan" aria-label="Hubungi lewat WhatsApp">
+                    <i class="fab fa-whatsapp"></i><span class="act-lbl">Chat</span>
                 </button>
-                <button class="btn-icon danger" style="width:100%; border-radius:10px;" onclick="rejectRequest('${escapeForJsAttr(r.id)}')" title="Tolak">
-                    <i class="fas fa-times"></i>
+                <button class="btn-icon danger" style="width:100%; border-radius:10px;" onclick="rejectRequest('${escapeForJsAttr(r.id)}')" title="Tolak" aria-label="Tolak permintaan">
+                    <i class="fas fa-times"></i><span class="act-lbl">Tolak</span>
                 </button>
-                <button class="btn-icon primary" style="width:100%; border-radius:10px;" onclick="approveRequest('${escapeForJsAttr(r.id)}')" title="Approve">
-                    <i class="fas fa-check"></i>
+                <button class="btn-icon primary" style="width:100%; border-radius:10px;" onclick="approveRequest('${escapeForJsAttr(r.id)}')" title="Setujui" aria-label="Setujui permintaan">
+                    <i class="fas fa-check"></i><span class="act-lbl">Setujui</span>
                 </button>
             </div>
         </div>`;
@@ -811,9 +813,10 @@ function updateDashboardWidgets(allData) {
     const todayStr = localDateStr();
     
     // --- Widget 1: Tamu Hari Ini ---
-    const todayCount = allData.filter(r => r.date === todayStr && isActive(r)).length;
+    const todayList = allData.filter(r => r.date === todayStr && isActive(r));
+    const todayPax = todayList.reduce((s, r) => s + (parseInt(r.jumlah) || 0), 0);
     const statToday = document.getElementById('stat-today-count');
-    if(statToday) statToday.textContent = todayCount;
+    if(statToday) statToday.innerHTML = `${todayPax} <small class="stat-sub">orang · ${todayList.length} reservasi</small>`;
 
     // --- Widget 2: Omzet DP Bulan Ini ---
     const totalDp = allData.reduce((acc, curr) => acc + (parseInt(curr.dp) || 0), 0);
