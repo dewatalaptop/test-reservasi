@@ -578,3 +578,10 @@ button { font-family: inherit; cursor: pointer; transition: 0.2s; border: none; 
   .calendar-header-custom .btn-today .lbl { display: none; }
   .calendar-header-custom .cal-nav-group { gap: 8px; }
 }
+
+
+/* ===== Modul terintegrasi (Dasbor Admin, Reservasi V6) ===== */
+.nav-group-label { margin: 14px 12px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.mod-section { padding: 0 !important; }
+.mod-frame { display: block; width: 100%; min-height: 420px; border: 0; border-radius: 16px; background: rgba(255,255,255,.85); box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+@media (max-width: 768px) { .mod-frame { border-radius: 10px; } }

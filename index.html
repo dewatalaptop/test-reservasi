@@ -138,6 +138,13 @@
         <div class="nav-item" onclick="switchTab('analysis')">
           <i class="fas fa-chart-line"></i> Analisis Bisnis
         </div>
+        <div class="nav-group-label">Modul terintegrasi</div>
+        <div class="nav-item" onclick="switchTab('modDash')">
+          <i class="fas fa-gauge-high"></i> Dasbor Admin
+        </div>
+        <div class="nav-item" onclick="switchTab('modResv')">
+          <i class="fas fa-cash-register"></i> Reservasi V6
+        </div>
         <div class="nav-item" onclick="switchTab('settings')">
           <i class="fas fa-cog"></i> Pengaturan
         </div>
@@ -433,6 +440,14 @@
                  </div>
              </div>
         </div>
+      </div>
+
+      <!-- Modul terintegrasi: dimuat di dalam aplikasi ini (satu login). Sumber asli: dolansawahhomepage/5672231.html dan reservasids/upgradeV2.html -->
+      <div id="tab-modDash" class="content-section mod-section">
+          <iframe class="mod-frame" id="frame-modDash" data-src="modul/dashboard.html" title="Dasbor Admin"></iframe>
+      </div>
+      <div id="tab-modResv" class="content-section mod-section">
+          <iframe class="mod-frame" id="frame-modResv" data-src="modul/reservasi.html" title="Reservasi V6"></iframe>
       </div>
 
       <div id="tab-settings" class="content-section">

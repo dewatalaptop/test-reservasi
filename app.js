@@ -293,6 +293,8 @@ function switchTab(tabId) {
         else if(tabId === 'inbox') tEl.innerText = "Inbox Request";
         else if(tabId === 'data') tEl.innerText = "Data Master";
         else if(tabId === 'analysis') tEl.innerText = "Analisis Bisnis";
+        else if(tabId === 'modDash') tEl.innerText = "Dasbor Admin";
+        else if(tabId === 'modResv') tEl.innerText = "Reservasi V6";
         else tEl.innerText = tabId.charAt(0).toUpperCase() + tabId.slice(1);
     }
     
@@ -306,6 +308,7 @@ function switchTab(tabId) {
     }
     
     if (tabId === 'settings') renderBusinessSettings();
+    if (tabId === 'modDash' || tabId === 'modResv') openModule(tabId);
 
     // Trigger Lazy Load untuk Analysis
     if(tabId === 'analysis' && typeof runUIAnalysis === 'function') {
@@ -2441,3 +2444,36 @@ window.addEventListener('click', () => {
 })();
 
 console.log("Dolan Sawah App Loaded: Ultimate Edition (Modular Uncompressed).");
+
+
+// ============================================================================
+// MODUL TERINTEGRASI: Dasbor Admin (dolansawahhomepage/5672231.html) & Reservasi V6 (reservasids/upgradeV2.html)
+// Dimuat di dalam aplikasi ini lewat iframe se-origin: login Firebase yang sama berlaku otomatis, tidak perlu pindah aplikasi.
+// ============================================================================
+
+/** Muat modul saat pertama dibuka (atau muat ulang dengan parameter bila diminta), lalu sesuaikan tingginya ke layar. */
+function openModule(tabId, query) {
+    const fr = document.getElementById('frame-' + tabId);
+    if (!fr) return;
+    const base = fr.dataset.src;
+    if (query !== undefined) fr.src = base + (query ? '?' + query : '');
+    else if (!fr.getAttribute('src')) fr.src = base;
+    sizeModuleFrames();
+}
+
+function sizeModuleFrames() {
+    document.querySelectorAll('.mod-frame').forEach(fr => {
+        const sec = fr.closest('.content-section');
+        if (!sec || sec.style.display === 'none') return;
+        const top = fr.getBoundingClientRect().top;
+        fr.style.height = Math.max(420, window.innerHeight - Math.max(0, top) - 12) + 'px';
+    });
+}
+window.addEventListener('resize', sizeModuleFrames);
+
+/** Pesan dari modul (hanya dari origin yang sama): mis. "Setujui" di Dasbor Admin membuka Reservasi V6 tepat di reservasi barunya. */
+window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin || !e.data || e.data.ds !== 'open') return;
+    if (e.data.modul === 'reservasi') { switchTab('modResv'); openModule('modResv', String(e.data.q || '')); }
+    else if (e.data.modul === 'dashboard') { switchTab('modDash'); openModule('modDash', String(e.data.q || '')); }
+});

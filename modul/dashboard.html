@@ -1,0 +1,2799 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<!-- [test-reservasi] Mode tertanam: halaman ini dimuat di dalam aplikasi induk Dolan Sawah Manager (satu login, satu aplikasi).
+     Bila dibuka langsung (bukan di dalam aplikasi), semuanya tetap seperti halaman aslinya. -->
+<script>(function () { try { if (window.self !== window.top) document.documentElement.classList.add('ds-embed'); } catch (e) { document.documentElement.classList.add('ds-embed'); } })();</script>
+<style>
+  html.ds-embed #login-overlay, html.ds-embed #login-container, html.ds-embed #logout-button, html.ds-embed .btn-logout, html.ds-embed .ds-hide-embed { display: none !important; }
+  html.ds-embed body { background-attachment: scroll; }
+</style>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <title>Admin Dashboard - Dolan Sawah</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+  <style>
+    :root {
+      --primary: #2a9d8f;
+      --primary-dark: #21867a;
+      --secondary: #264653;
+      --accent: #e9c46a;
+      --danger: #e76f51;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --bg-body: #f3f4f6;
+      --text-main: #1f2937;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --sidebar-width: 260px;
+      --chatted-bg: #f0fdf9;
+      --chatted-border: #0d9e6e;
+    }
+
+    * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+
+    /* Kembalikan indikator fokus untuk pengguna keyboard (dihapus oleh outline:none di atas).
+       Hanya muncul saat navigasi keyboard, tidak saat klik mouse. */
+    a:focus-visible, button:focus-visible,
+    input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--primary-dark); outline-offset: 2px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-body);
+      color: var(--text-main);
+      margin: 0; padding: 0;
+      /* Halaman digulir oleh dokumen itu sendiri (bukan kotak dalam setinggi 100vh).
+         100vh di HP lebih tinggi dari layar yang terlihat saat bilah alamat/navigasi tampil,
+         terutama landscape, sehingga bagian bawah (tombol kartu permintaan) terpotong dan tak
+         bisa dicapai. Gulir dokumen juga membuat tarik-untuk-muat-ulang di aplikasi Android
+         (yang membaca WebView.scrollY) tidak memuat ulang saat admin hanya ingin gulir ke atas. */
+      min-height: 100vh;
+    }
+
+    /* ── LOGIN ── */
+    #login-overlay {
+      position: fixed; inset: 0;
+      background: linear-gradient(135deg, var(--secondary), var(--primary));
+      z-index: 9999;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .login-box {
+      background: white; padding: 40px; border-radius: 16px;
+      width: 90%; max-width: 400px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.2); text-align: center;
+    }
+    .login-box h2 { margin: 0 0 4px; color: var(--primary-dark); }
+    .login-box p  { margin: 0 0 20px; color: #666; }
+    .login-box input {
+      width: 100%; padding: 12px; margin: 6px 0;
+      border: 1px solid var(--border); border-radius: 8px;
+      font-size: 1rem; font-family: inherit;
+    }
+    .login-box button {
+      width: 100%; padding: 12px; margin-top: 10px;
+      background: var(--primary); color: white;
+      border: none; border-radius: 8px;
+      font-weight: 600; font-size: 1rem; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .login-box button:hover { background: var(--primary-dark); }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      width: var(--sidebar-width); background: white;
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      position: fixed; left: 0; top: 0; bottom: 0;
+      z-index: 200; transition: transform 0.3s;
+    }
+    .brand {
+      padding: 22px 25px; font-size: 1.2rem; font-weight: 700;
+      color: var(--primary-dark);
+      display: flex; align-items: center; gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-menu { flex: 1; padding: 16px; overflow-y: auto; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 11px 14px; color: var(--text-muted);
+      border-radius: 10px; margin-bottom: 4px;
+      transition: all 0.18s; cursor: pointer; font-weight: 500;
+      user-select: none;
+    }
+    .nav-item:hover  { background: #f0fdf4; color: var(--primary); }
+    .nav-item.active { background: #e6faf7; color: var(--primary); font-weight: 600; }
+    .nav-badge {
+      margin-left: auto; background: var(--danger); color: white;
+      padding: 2px 7px; border-radius: 12px; font-size: 0.72rem;
+      font-weight: 700; display: none;
+    }
+    .sidebar-footer { padding: 16px 20px; border-top: 1px solid var(--border); }
+    .btn-logout {
+      width: 100%; padding: 10px; background: #fee2e2; color: #ef4444;
+      border: none; border-radius: 8px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background 0.2s;
+    }
+    .btn-logout:hover { background: #fecaca; }
+
+    /* ── MAIN ── */
+    .main-content {
+      flex: 1; margin-left: var(--sidebar-width);
+      padding: 28px 30px calc(40px + env(safe-area-inset-bottom));
+      min-height: 100vh; display: none;
+    }
+    .section { display: none; }
+    .section.active { display: block; animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+    /* ── MOBILE TOGGLE ── */
+    #mobile-toggle {
+      display: none; position: fixed; top: 14px; left: 14px; z-index: 2001;
+      background: var(--primary); color: white; border: none;
+      width: 44px; height: 44px; border-radius: 10px; cursor: pointer;
+      align-items: center; justify-content: center; font-size: 1rem;
+      box-shadow: 0 2px 10px rgba(42,157,143,0.4);
+    }
+    .sidebar-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.35); z-index: 150;
+    }
+    .sidebar-overlay.show { display: block; }
+
+    /* HP (tegak) dan HP landscape (lebar >768px tapi pendek): sidebar jadi laci. */
+    @media (max-width: 768px), (max-height: 560px) and (orientation: landscape) and (pointer: coarse) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); box-shadow: 6px 0 28px rgba(0,0,0,0.18); }
+      .main-content {
+        margin-left: 0;
+        padding: 74px max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+      #mobile-toggle { display: flex; left: max(14px, env(safe-area-inset-left)); }
+      #bulk-bar { top: 66px !important; }
+    }
+    @media (max-height: 560px) and (orientation: landscape) and (pointer: coarse) {
+      .main-content { padding-top: 66px; }
+      /* Laci menu ringkas supaya semua menu + Logout muat di layar pendek */
+      .brand { padding: 12px 20px; }
+      .nav-menu { padding: 8px 12px; }
+      .nav-item { padding: 7px 12px; margin-bottom: 2px; }
+      .sidebar-footer { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+      /* Selektor sengaja lebih spesifik: aturan dasar modal ditulis lebih bawah. */
+      body #edit-modal-overlay, body #ai-check-modal-overlay { padding: 8px; }
+      #edit-modal-overlay #edit-modal, #ai-check-modal-overlay #ai-check-modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+    }
+
+    /* ── STATS ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px; margin-bottom: 24px;
+    }
+    .stat-card {
+      background: white; padding: 18px 20px; border-radius: 12px;
+      border: 1px solid var(--border);
+      display: flex; align-items: center; gap: 16px;
+      transition: box-shadow 0.2s;
+    }
+    .stat-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.07); }
+    .stat-icon {
+      width: 48px; height: 48px; border-radius: 10px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.35rem;
+    }
+    .stat-info h4 { margin: 0 0 2px; font-size: 0.8rem; color: var(--text-muted); font-weight: 500; }
+    .stat-info .value { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+
+    /* ── CARDS ── */
+    .calendar-wrapper {
+      background: white; border-radius: 14px;
+      padding: 20px; border: 1px solid var(--border);
+    }
+    .calendar-wrapper h3 { margin: 0 0 14px; font-size: 1rem; color: var(--secondary); }
+
+    /* ── INBOX TOOLBAR ── */
+    .inbox-toolbar {
+      display: flex; align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .inbox-toolbar h2 { margin: 0; font-size: 1.3rem; }
+    .inbox-left  { display: flex; flex-direction: column; gap: 10px; }
+    .inbox-right { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+    .filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-tab {
+      padding: 5px 13px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid var(--border); background: white; color: var(--text-muted);
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .filter-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+    .filter-tab:hover:not(.active) { border-color: var(--primary); color: var(--primary); }
+
+    /* Search */
+    .search-wrapper { position: relative; }
+    .search-wrapper i {
+      position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+      color: var(--text-muted); font-size: 0.85rem; pointer-events: none;
+    }
+    #inbox-search {
+      padding: 9px 12px 9px 32px; width: 210px;
+      border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.88rem; font-family: inherit; background: white;
+      color: var(--text-main); transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #inbox-search:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(42,157,143,0.12);
+    }
+    #inbox-search::placeholder { color: #bbb; }
+    @media (max-width: 480px) { #inbox-search { width: 160px; } }
+
+    .btn-refresh {
+      padding: 9px 14px; background: white; color: var(--primary);
+      border: 1px solid var(--primary); border-radius: 8px;
+      font-weight: 600; font-size: 0.85rem; cursor: pointer;
+      white-space: nowrap; transition: all 0.15s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .btn-refresh:hover { background: var(--primary); color: white; }
+
+    /* ── REQUEST GRID ── */
+    .request-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 18px;
+    }
+
+    /* ── REQUEST CARD ── */
+    .request-card {
+      background: white; border-radius: 12px; padding: 18px;
+      border-left: 5px solid var(--warning);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      transition: border-color 0.25s, background 0.25s;
+      position: relative;
+    }
+    .request-card.chatted {
+      border-left-color: var(--chatted-border);
+      background: var(--chatted-bg);
+    }
+
+    /* chatted banner */
+    .chatted-banner {
+      display: none; align-items: center; gap: 6px;
+      background: #d1fae5; color: #065f46;
+      font-size: 0.74rem; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px;
+      margin-bottom: 12px; border: 1px solid #6ee7b7;
+    }
+    .request-card.chatted .chatted-banner { display: flex; }
+
+    /* card header */
+    .card-header {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; margin-bottom: 10px;
+    }
+    .card-name { font-size: 1.05rem; font-weight: 700; color: var(--secondary); }
+    .card-phone { font-size: 0.82rem; color: var(--primary); margin-top: 2px; }
+    .card-via {
+      background: #f3f4f6; padding: 2px 8px;
+      border-radius: 4px; font-size: 0.72rem; color: #888; flex-shrink: 0;
+    }
+
+    /* card meta grid */
+    .card-meta {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      font-size: 0.82rem; color: #555;
+      margin-bottom: 12px; padding-bottom: 12px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .card-meta div { display: flex; align-items: center; gap: 5px; }
+    .card-meta i { width: 14px; text-align: center; color: #aaa; }
+
+    /* card info box */
+    .card-info-box {
+      background: #f9fafb; padding: 10px; border-radius: 8px;
+      border: 1px solid #eee; margin-bottom: 14px; font-size: 0.82rem;
+    }
+    .info-label {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      color: var(--primary-dark); letter-spacing: 0.04em;
+      display: flex; align-items: center; gap: 5px; margin-bottom: 5px;
+    }
+    .note-bubble {
+      background: white; padding: 6px 8px; border-radius: 5px;
+      border: 1px solid #eee; color: #444; line-height: 1.4;
+      font-style: italic;
+    }
+    .menu-row {
+      display: flex; justify-content: space-between;
+      padding: 3px 0; border-bottom: 1px dashed #eee; color: #444;
+    }
+    .menu-row:last-child { border-bottom: none; }
+    .menu-empty { color: #bbb; font-style: italic; }
+
+    /* req actions */
+    .req-actions {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px;
+    }
+    .req-actions button {
+      flex: 1 1 auto; min-width: 60px;
+      padding: 9px 6px; border: none; border-radius: 7px;
+      cursor: pointer; font-weight: 600; font-size: 0.8rem;
+      transition: filter 0.15s, opacity 0.15s;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      white-space: nowrap;
+    }
+    .req-actions button:hover  { filter: brightness(0.9); }
+    .req-actions button:active { opacity: 0.8; }
+
+    .btn-wa       { background: #25D366; color: white; }
+    .btn-wa.done  {
+      background: #d1fae5; color: #065f46;
+      border: 1px solid #6ee7b7;
+    }
+    .btn-wa.done .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #10b981; animation: pulse 1.6s ease infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:0.4; transform:scale(0.65); }
+    }
+    .btn-tolak       { background: #fee2e2; color: var(--danger); }
+    .btn-terima      { background: var(--success); color: white; }
+    .btn-edit-inline { background: #e6faf7; color: var(--primary); border: 1px solid #b2eae3 !important; }
+    .btn-edit-inline:hover { background: var(--primary); color: white; border-color: var(--primary) !important; }
+
+    .reset-hint {
+      text-align: center; margin-top: 7px;
+      font-size: 0.7rem; color: #bbb;
+    }
+
+    /* ── EMPTY STATE ── */
+    #inbox-empty {
+      text-align: center; padding: 50px 20px;
+      color: var(--text-muted); grid-column: 1 / -1;
+    }
+    #inbox-empty i { font-size: 2.2rem; opacity: 0.3; display: block; margin-bottom: 10px; }
+    #inbox-empty p { margin: 0; font-size: 0.95rem; }
+
+    /* ── CALENDAR ── */
+    .cal-nav {
+      display: flex; align-items: center; gap: 0;
+    }
+    .cal-nav-btn {
+      background: white; border: 1px solid var(--border);
+      width: 34px; height: 34px; border-radius: 7px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      color: var(--text-main); font-weight: 700; transition: all 0.15s;
+    }
+    .cal-nav-btn:hover { background: var(--primary); color: white; border-color: var(--primary); }
+    #cal-month-year { font-weight: 700; font-size: 1rem; min-width: 160px; text-align: center; }
+    .cal-header { display: grid; grid-template-columns: repeat(7,1fr); text-align: center; font-size: 0.75rem; font-weight: 600; color: #aaa; margin-bottom: 8px; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 6px; }
+    .cal-day {
+      aspect-ratio: 1; border: 1px solid var(--border);
+      border-radius: 8px; display: flex; flex-direction: column;
+      justify-content: center; align-items: center;
+      cursor: pointer; position: relative; font-weight: 500;
+      font-size: 0.88rem; transition: all 0.15s;
+    }
+    .cal-day:hover   { background: #f0fdf4; border-color: var(--primary); }
+    .cal-day.today   { background: #fff7ed; border-color: var(--warning); color: var(--warning); font-weight: 800; }
+    .cal-day.has-res { font-weight: 700; }
+    .cal-dot {
+      position: absolute; bottom: 5px;
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .reservation-list-item {
+      background: white; padding: 12px 14px; border-radius: 8px;
+      margin-bottom: 8px; border-left: 4px solid var(--primary);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .btn-wa-sm {
+      padding: 7px 12px; background: #25D366; color: white;
+      border: none; border-radius: 6px; font-weight: 600;
+      font-size: 0.8rem; cursor: pointer;
+    }
+
+    /* ── DATA MASTER ── */
+    .master-item {
+      padding: 11px 4px; border-bottom: 1px solid #f0f0f0;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.9rem;
+    }
+    .master-item:last-child { border-bottom: none; }
+    .btn-add-menu {
+      padding: 6px 12px; background: var(--success); color: white;
+      border: none; border-radius: 6px; font-weight: 600;
+      font-size: 0.82rem; cursor: pointer;
+    }
+
+    /* ── CHART ── */
+    .chart-wrap {
+      background: white; border-radius: 14px;
+      padding: 24px; border: 1px solid var(--border);
+    }
+    .chart-wrap h3 { margin: 0 0 16px; font-size: 1rem; color: var(--secondary); }
+
+    /* ── EDIT MODAL ── */
+    #edit-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.45); z-index: 5000;
+      justify-content: center; align-items: center;
+      padding: 20px 16px;
+      overflow-y: auto;
+    }
+    #edit-modal-overlay.show { display: flex; }
+    #edit-modal {
+      background: white; border-radius: 16px; width: 100%; max-width: 560px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+      margin: auto;
+      display: flex; flex-direction: column;
+      max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+      animation: slideUp 0.22s ease;
+    }
+    @keyframes slideUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
+    .modal-header {
+      background: linear-gradient(135deg, var(--secondary), var(--primary-dark));
+      color: white; padding: 18px 22px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      flex-shrink: 0;
+      border-radius: 16px 16px 0 0;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .modal-header small { display: block; font-size: 0.78rem; opacity: 0.75; margin-top: 2px; font-weight: 400; }
+    .modal-close {
+      background: rgba(255,255,255,0.15); border: none; color: white;
+      width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; flex-shrink: 0; margin-left: 12px;
+    }
+    .modal-close:hover { background: rgba(255,255,255,0.3); }
+    .modal-body { padding: 18px 22px 24px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .form-row.single { grid-template-columns: 1fr; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label {
+      font-size: 0.72rem; font-weight: 700; color: var(--primary-dark);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px;
+      font-size: 0.88rem; font-family: inherit; color: var(--text-main);
+      background: white; width: 100%;
+      transition: border-color 0.18s, box-shadow 0.18s;
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(42,157,143,0.12);
+      outline: none;
+    }
+    .form-group textarea { resize: vertical; min-height: 60px; }
+    .section-divider {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 16px 0 8px; padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-divider span {
+      font-size: 0.72rem; font-weight: 700; color: var(--primary-dark);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .btn-add-row {
+      padding: 4px 10px; background: #e6faf7; color: var(--primary);
+      border: 1px solid #b2eae3; border-radius: 6px;
+      font-size: 0.76rem; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .btn-add-row:hover { background: var(--primary); color: white; border-color: var(--primary); }
+    #edit-menu-rows { display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
+    .menu-edit-row {
+      display: grid; grid-template-columns: 1fr 72px 32px; gap: 6px; align-items: center;
+    }
+    .menu-edit-row select,
+    .menu-edit-row input[type=number] {
+      padding: 8px 9px; border: 1.5px solid var(--border); border-radius: 7px;
+      font-size: 0.85rem; font-family: inherit; background: white;
+    }
+    .menu-edit-row select:focus,
+    .menu-edit-row input[type=number]:focus { border-color: var(--primary); outline: none; }
+    .btn-del-row {
+      width: 32px; height: 32px; background: #fee2e2; color: var(--danger);
+      border: none; border-radius: 7px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .btn-del-row:hover { background: var(--danger); color: white; }
+    .modal-footer {
+      padding: 14px 22px 20px;
+      display: flex; gap: 10px; justify-content: flex-end;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      background: white;
+      border-radius: 0 0 16px 16px;
+    }
+    .btn-modal-cancel {
+      padding: 10px 18px; background: white; color: var(--text-muted);
+      border: 1.5px solid var(--border); border-radius: 8px;
+      font-weight: 600; font-size: 0.88rem; cursor: pointer;
+    }
+    .btn-modal-cancel:hover { border-color: var(--danger); color: var(--danger); }
+    .btn-modal-save {
+      padding: 10px 22px; background: var(--primary); color: white;
+      border: none; border-radius: 8px;
+      font-weight: 700; font-size: 0.88rem; cursor: pointer;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .btn-modal-save:hover { background: var(--primary-dark); }
+    .btn-modal-save:disabled { background: #aaa; cursor: not-allowed; }
+    .btn-edit-sm {
+      padding: 6px 10px; background: #e6faf7; color: var(--primary);
+      border: 1px solid #b2eae3; border-radius: 6px;
+      font-weight: 600; font-size: 0.76rem; cursor: pointer; white-space: nowrap;
+    }
+    .btn-edit-sm:hover { background: var(--primary); color: white; border-color: var(--primary); }
+    .res-item-actions { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+
+    /* ── ASISTEN AI: cek kelengkapan catatan ── */
+    #ai-loading-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 5200;
+      justify-content: center; align-items: center;
+    }
+    #ai-loading-overlay.show { display: flex; }
+    .ai-loading-box { background: white; padding: 28px; border-radius: 14px; text-align: center; min-width: 250px; max-width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
+    .ai-loading-box i { font-size: 1.8rem; color: var(--primary); margin-bottom: 12px; }
+    .ai-loading-box p { margin: 0 0 14px; font-weight: 700; color: var(--primary-dark); font-size: 0.88rem; }
+    .ai-progress-track { background: #eee; border-radius: 10px; overflow: hidden; height: 9px; }
+    .ai-progress-fill { background: var(--primary); height: 100%; width: 0%; transition: width 0.2s ease; }
+    #ai-progress-text { margin-top: 7px; font-size: 0.76rem; color: var(--text-muted); }
+
+    #ai-check-modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 5150;
+      justify-content: center; align-items: center; padding: 20px 16px; overflow-y: auto;
+    }
+    #ai-check-modal-overlay.show { display: flex; }
+    #ai-check-modal {
+      background: white; border-radius: 16px; width: 100%; max-width: 460px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3); margin: auto;
+      display: flex; flex-direction: column; max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+      animation: slideUp 0.22s ease;
+    }
+    .ai-flag-item { padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: 0.84rem; color: var(--text-main); }
+    .ai-flag-item:last-child { border-bottom: none; }
+    .ai-item-card { padding: 10px 2px; border-bottom: 1px solid var(--border); }
+    .ai-item-card:last-child { border-bottom: none; }
+    .ai-item-card .mentioned-text { font-size: 0.86rem; }
+    .ai-item-card .mentioned-text small { display: block; color: var(--text-muted); font-size: 0.74rem; margin-top: 2px; }
+    .ai-item-inputs { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .ai-item-inputs input {
+      padding: 7px 8px; border: 1.5px solid var(--border); border-radius: 7px; font-size: 0.8rem;
+      font-family: inherit; flex: 1 1 75px; min-width: 0;
+    }
+    .ai-item-inputs input:focus { border-color: var(--primary); outline: none; }
+    .ai-item-inputs button {
+      padding: 7px 12px; background: var(--primary); color: white; border: none; border-radius: 7px;
+      font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .ai-item-inputs button:hover { background: var(--primary-dark); }
+    .ai-item-inputs .ai-item-matched-label { flex: 2 1 110px; font-size: 0.78rem; color: var(--text-muted); }
+
+    /* Baris menu custom (nama+harga bebas dari item terdeteksi AI) */
+    .menu-edit-row.custom-menu-row { grid-template-columns: 1fr 55px 85px 32px; }
+    .menu-edit-row.custom-menu-row input[type=text] {
+      padding: 8px 9px; border: 1.5px solid var(--border); border-radius: 7px;
+      font-size: 0.85rem; font-family: inherit; background: white;
+    }
+    .menu-edit-row.custom-menu-row input[type=text]:focus { border-color: var(--primary); outline: none; }
+
+    /* ════════════════════════════════════════════════════════════════
+       VISUAL UPGRADE 2026-10 — blok override (tanpa mengubah markup/JS)
+       Token tambahan, latar, sidebar gelap, kartu statistik gradien,
+       kartu lebih dalam, list & tombol dipercantik.
+       ════════════════════════════════════════════════════════════════ */
+    :root {
+      --grad-side: linear-gradient(185deg, #1f3a34 0%, #16514a 55%, #1c7568 100%);
+      --shadow-sm: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+      --shadow-md: 0 10px 28px rgba(16,24,40,.08);
+      --shadow-lg: 0 20px 48px rgba(16,24,40,.14);
+      --radius-lg: 18px;
+    }
+
+    body {
+      background:
+        radial-gradient(1200px 620px at 100% -8%, #e4f6f1 0%, rgba(228,246,241,0) 55%),
+        radial-gradient(900px 520px at -8% 112%, #fdf3df 0%, rgba(253,243,223,0) 50%),
+        var(--bg-body);
+    }
+
+    /* ── Sidebar gelap elegan ── */
+    .sidebar {
+      background: var(--grad-side);
+      border-right: none;
+      box-shadow: 6px 0 30px rgba(10,30,26,.18);
+    }
+    .brand { color: #fff; border-bottom: 1px solid rgba(255,255,255,.12); letter-spacing: .2px; }
+    .brand i { color: #8fe9db; }
+    .nav-item { color: rgba(255,255,255,.74); }
+    .nav-item i { width: 20px; text-align: center; opacity: .9; }
+    .nav-item:hover { background: rgba(255,255,255,.09); color: #fff; }
+    .nav-item.active {
+      background: linear-gradient(90deg, rgba(143,233,219,.22), rgba(143,233,219,.06));
+      color: #fff; font-weight: 600;
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .nav-item.active i { color: #8fe9db; opacity: 1; }
+    .sidebar-footer { border-top: 1px solid rgba(255,255,255,.12); }
+    .btn-logout {
+      background: rgba(255,255,255,.1); color: #ffd9d1;
+      backdrop-filter: blur(2px);
+    }
+    .btn-logout:hover { background: rgba(231,111,81,.9); color: #fff; }
+
+    /* ── Judul halaman ── */
+    .section > h2, .inbox-toolbar h2 {
+      font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em;
+      color: var(--secondary);
+    }
+
+    /* ── Kartu statistik gradien ── */
+    .stats-grid { gap: 18px; }
+    .stat-card {
+      position: relative; overflow: hidden; border: none;
+      color: #fff; padding: 22px 22px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      transition: transform .22s ease, box-shadow .22s ease;
+    }
+    .stat-card::after {
+      content: ""; position: absolute; right: -28px; top: -34px;
+      width: 120px; height: 120px; border-radius: 50%;
+      background: rgba(255,255,255,.14);
+    }
+    .stat-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+    .stats-grid > .stat-card:nth-child(1) { background: linear-gradient(135deg, #2bb0a0, #1f7a6e); }
+    .stats-grid > .stat-card:nth-child(2) { background: linear-gradient(135deg, #f7ad53, #e97f2e); }
+    .stats-grid > .stat-card:nth-child(3) { background: linear-gradient(135deg, #37c98f, #178a52); }
+    .stat-card .stat-icon {
+      width: 54px; height: 54px; border-radius: 14px;
+      background: rgba(255,255,255,.22) !important;
+      color: #fff !important; font-size: 1.5rem;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18);
+      z-index: 1;
+    }
+    .stat-card .stat-info { z-index: 1; }
+    .stat-card .stat-info h4 { color: rgba(255,255,255,.9); font-weight: 600; }
+    .stat-card .stat-info .value { color: #fff; font-size: 1.9rem; }
+
+    /* ── Kartu/panel lebih dalam ── */
+    .calendar-wrapper, .chart-wrap {
+      border: 1px solid rgba(16,24,40,.06);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+    .calendar-wrapper h3, .chart-wrap h3 {
+      font-size: 1.05rem; font-weight: 700; color: var(--secondary);
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ── Item list reservasi ── */
+    .reservation-list-item {
+      border-left: 4px solid transparent;
+      border-image: linear-gradient(180deg, var(--primary), var(--accent)) 1;
+      border-radius: 10px; box-shadow: var(--shadow-sm);
+      transition: transform .16s ease, box-shadow .16s ease;
+    }
+    .reservation-list-item:hover { transform: translateX(3px); box-shadow: var(--shadow-md); }
+
+    /* ── Kartu permintaan (inbox) ── */
+    .request-card {
+      border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+      transition: transform .18s ease, box-shadow .18s ease;
+    }
+    .request-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+
+    /* ── Tombol aksen gradien ── */
+    .btn-terima { background: linear-gradient(135deg, #16c784, #0f9c66); }
+    .btn-modal-save { background: linear-gradient(135deg, #2bb0a0, #21867a); }
+    .btn-modal-save:hover { background: linear-gradient(135deg, #21867a, #1b6e64); }
+    .filter-tab.active { background: var(--primary); box-shadow: 0 4px 12px rgba(42,157,143,.3); }
+
+    /* ── Kalender ── */
+    .cal-day.has-res { border-color: rgba(42,157,143,.35); }
+    .cal-dot { background: var(--primary); box-shadow: 0 0 0 3px rgba(42,157,143,.15); }
+
+    /* ── Analisis: kartu ringkasan + grid grafik ── */
+    .analysis-tiles {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px; margin-bottom: 20px;
+    }
+    .mini-tile {
+      background: #fff; border: 1px solid rgba(16,24,40,.06);
+      border-radius: 16px; padding: 16px 18px;
+      display: flex; align-items: center; gap: 14px;
+      box-shadow: var(--shadow-sm);
+      transition: transform .18s ease, box-shadow .18s ease;
+    }
+    .mini-tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+    .mini-ic {
+      width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+    }
+    .mini-lbl { font-size: .76rem; color: var(--text-muted); font-weight: 600; }
+    .mini-val { font-size: 1.3rem; font-weight: 800; color: var(--secondary); line-height: 1.15; margin-top: 2px; }
+    .analysis-charts-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-overlay">
+  <div class="login-box">
+    <h2><i class="fas fa-leaf" style="color:var(--primary)"></i> Admin</h2>
+    <p>Dolan Sawah Dashboard</p>
+    <input type="email" id="login-email" placeholder="Email Admin" autocomplete="email">
+    <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password">
+    <button id="login-btn" onclick="handleLogin()">Masuk Dashboard</button>
+  </div>
+</div>
+
+<!-- MOBILE TOGGLE -->
+<button id="mobile-toggle" onclick="openSidebar()"><i class="fas fa-bars"></i></button>
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+<!-- SIDEBAR -->
+<div class="sidebar" id="sidebar">
+  <div class="brand"><i class="fas fa-seedling"></i> Dolan Sawah</div>
+  <div class="nav-menu">
+    <div class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard',this)">
+      <i class="fas fa-home"></i> Dashboard
+    </div>
+    <div class="nav-item" data-tab="inbox" onclick="switchTab('inbox',this)">
+      <i class="fas fa-inbox"></i> Permintaan
+      <span class="nav-badge" id="sidebar-badge">0</span>
+    </div>
+    <div class="nav-item" data-tab="reminders" onclick="switchTab('reminders',this)">
+      <i class="fas fa-bell"></i> Pengingat
+      <span class="nav-badge" id="reminder-badge">0</span>
+    </div>
+    <div class="nav-item" data-tab="audit" onclick="switchTab('audit',this)">
+      <i class="fas fa-clock-rotate-left"></i> Riwayat
+    </div>
+    <div class="nav-item" data-tab="calendar" onclick="switchTab('calendar',this)">
+      <i class="far fa-calendar-alt"></i> Kalender
+    </div>
+    <div class="nav-item" data-tab="data" onclick="switchTab('data',this)">
+      <i class="fas fa-database"></i> Data Master
+    </div>
+    <div class="nav-item" data-tab="analysis" onclick="switchTab('analysis',this)">
+      <i class="fas fa-chart-pie"></i> Analisis
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <button class="btn-logout" onclick="handleLogout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main-content" id="main-content">
+
+  <!-- DASHBOARD -->
+  <div id="tab-dashboard" class="section active">
+    <h2 style="margin:0 0 4px">Overview Hari Ini</h2>
+    <p id="date-display" style="color:var(--text-muted); margin:0 0 20px;"></p>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fas fa-users"></i></div>
+        <div class="stat-info"><h4>Tamu Hari Ini</h4><div class="value" id="stat-today-pax">0</div></div>
+      </div>
+      <div class="stat-card" style="cursor:pointer" onclick="switchTab('inbox', document.querySelector('[data-tab=inbox]'))">
+        <div class="stat-icon" style="background:#ffedd5; color:#c2410c;"><i class="fas fa-inbox"></i></div>
+        <div class="stat-info"><h4>Request Pending</h4><div class="value" id="stat-pending">0</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#dcfce7; color:#15803d;"><i class="fas fa-calendar-check"></i></div>
+        <div class="stat-info"><h4>Reservasi Bulan Ini</h4><div class="value" id="stat-month-total">0</div></div>
+      </div>
+    </div>
+    <div class="calendar-wrapper">
+      <h3>Reservasi Terbaru</h3>
+      <div id="recent-list"></div>
+    </div>
+  </div>
+
+  <!-- INBOX -->
+  <div id="tab-inbox" class="section">
+    <div class="inbox-toolbar">
+      <div class="inbox-left">
+        <h2>Inbox Permintaan</h2>
+        <div class="filter-tabs">
+          <button class="filter-tab active" onclick="setFilter('all',this)">Semua</button>
+          <button class="filter-tab" onclick="setFilter('unchatted',this)">Belum Chat</button>
+          <button class="filter-tab" onclick="setFilter('chatted',this)">Sudah Chat</button>
+          <button class="filter-tab" id="tab-expired" onclick="setFilter('expired',this)">Kedaluwarsa</button>
+        </div>
+        <select id="inbox-sort" onchange="renderInbox()" style="padding:8px 10px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-size:0.85rem;" title="Urutan">
+          <option value="terbaru">Terbaru masuk</option>
+          <option value="tanggal">Tanggal terdekat</option>
+        </select>
+      </div>
+      <div class="inbox-right">
+        <div class="search-wrapper">
+          <i class="fas fa-search"></i>
+          <input type="search" id="inbox-search" placeholder="Cari nama / HP..." oninput="renderInbox()">
+        </div>
+        <button class="btn-refresh" onclick="forceRefresh()">
+          <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+      </div>
+    </div>
+    <div id="bulk-bar" style="display:none;position:sticky;top:0;z-index:5;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:12px;padding:10px 14px;margin-bottom:12px;align-items:center;gap:10px;flex-wrap:wrap;">
+      <b id="bulk-count" style="flex:1;min-width:120px;"></b>
+      <button class="btn-terima" onclick="bulkApprove()"><i class="fas fa-check-double"></i> Setujui terpilih</button>
+      <button class="btn-tolak" onclick="bulkReject()"><i class="fas fa-times"></i> Tolak terpilih</button>
+      <button class="btn-edit-inline" onclick="clearSelection()">Batal pilih</button>
+    </div>
+    <!-- Empty state OUTSIDE grid (FIX BUG #1) -->
+    <div id="inbox-empty" style="display:none;">
+      <i class="fas fa-inbox"></i>
+      <p>Tidak ada data</p>
+    </div>
+    <div id="inbox-container" class="request-grid"></div>
+  </div>
+
+  <!-- PENGINGAT -->
+  <div id="tab-reminders" class="section">
+    <style>
+      .rem-group { margin-bottom: 22px; }
+      .rem-group h3 { font-size: 1rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .rem-group h3 small { font-weight: 500; color: #6b7280; }
+      .rem-row { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); flex-wrap: wrap; }
+      .rem-info { flex: 1; min-width: 200px; }
+      .rem-info b { display: block; }
+      .rem-info span { font-size: 0.82rem; color: #6b7280; }
+      .rem-pay { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #e5e7eb; color: #374151; }
+      .rem-pay.lunas { background: #d1fae5; color: #065f46; }
+      .rem-pay.dp { background: #fef3c7; color: #92400e; }
+      .rem-pay.belum { background: #fee2e2; color: #991b1b; }
+      .rem-btn { border: none; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; background: #25d366; color: #fff; }
+      .rem-btn.alt { background: #f59e0b; }
+      .rem-empty { color: #9ca3af; font-size: 0.9rem; padding: 6px 2px; }
+    </style>
+    <div class="inbox-toolbar"><div class="inbox-left"><h2>Pengingat</h2></div></div>
+    <p style="color:#6b7280;font-size:0.88rem;margin:0 0 14px;">Daftar yang perlu Anda kirim hari ini. Setelah tombol WhatsApp ditekan, pengingat ditandai terkirim dan hilang dari daftar.</p>
+    <div id="reminder-container"></div>
+  </div>
+
+  <!-- RIWAYAT PERUBAHAN -->
+  <div id="tab-audit" class="section">
+    <div class="inbox-toolbar"><div class="inbox-left"><h2>Riwayat Perubahan</h2></div>
+      <div class="inbox-right"><button class="btn-refresh" onclick="muatRiwayat()"><i class="fas fa-sync-alt"></i> Muat ulang</button></div></div>
+    <p style="color:#6b7280;font-size:0.88rem;margin:0 0 14px;">100 perubahan terakhir: siapa, kapan, apa. Nomor HP tidak dicatat.</p>
+    <div id="audit-container"><div class="rem-empty">Belum dimuat.</div></div>
+  </div>
+
+  <!-- KALENDER -->
+  <div id="tab-calendar" class="section">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
+      <h2 style="margin:0;">Kalender Reservasi</h2>
+      <div class="cal-nav">
+        <button class="cal-nav-btn" onclick="changeMonth(-1)"><i class="fas fa-chevron-left"></i></button>
+        <span id="cal-month-year">...</span>
+        <button class="cal-nav-btn" onclick="changeMonth(1)"><i class="fas fa-chevron-right"></i></button>
+      </div>
+    </div>
+    <div class="calendar-wrapper">
+      <div class="cal-header">
+        <div>Min</div><div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+    </div>
+    <div style="margin-top:20px;">
+      <h3 style="margin:0 0 12px; font-size:1rem; color:var(--secondary);">
+        Detail: <span id="selected-date-text" style="color:var(--primary);">Pilih tanggal</span>
+      </h3>
+      <div id="day-detail-list"></div>
+    </div>
+  </div>
+
+  <!-- DATA MASTER -->
+  <div id="tab-data" class="section">
+    <h2 style="margin:0 0 20px;">Kelola Data Master</h2>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:20px;">
+      <div class="calendar-wrapper">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0;">Daftar Menu</h3>
+          <button class="btn-add-menu" onclick="addMenu()">+ Tambah</button>
+        </div>
+        <div id="master-menu-list"></div>
+      </div>
+      <div class="calendar-wrapper">
+        <h3>Daftar Lokasi</h3>
+        <div id="master-location-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALISIS -->
+  <div id="tab-analysis" class="section">
+    <h2 style="margin:0 0 20px;">Analisis Bisnis</h2>
+    <div class="analysis-tiles" id="analysis-tiles"></div>
+    <div id="laporan-ops" style="margin-top:18px;"></div>
+    <div class="chart-wrap" style="margin-bottom:20px;">
+      <h3><i class="fas fa-chart-column" style="color:var(--primary)"></i> Reservasi per Bulan — <span id="chart-year"></span></h3>
+      <div style="position:relative; height:320px;">
+        <canvas id="chartAnalysis"></canvas>
+      </div>
+    </div>
+    <div class="analysis-charts-grid">
+      <div class="chart-wrap">
+        <h3><i class="fas fa-location-dot" style="color:var(--primary)"></i> Lokasi Terpopuler — <span id="chart-year3"></span></h3>
+        <div style="position:relative; height:300px;">
+          <canvas id="chartLokasi"></canvas>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <h3><i class="fas fa-user-group" style="color:var(--primary)"></i> Tamu per Bulan — <span id="chart-year2"></span></h3>
+        <div style="position:relative; height:300px;">
+          <canvas id="chartPax"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main-content -->
+
+<script src="reservasi-core.js"></script>
+<script>
+// ═══════════════════════════════════════════
+// FIREBASE
+// ═══════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyA_c1tU70FM84Qi_f_aSaQ-YVLo_18lCkI",
+  authDomain: "reservasi-dolan-sawah.firebaseapp.com",
+  projectId: "reservasi-dolan-sawah",
+  storageBucket: "reservasi-dolan-sawah.appspot.com",
+  messagingSenderId: "213151400721",
+  appId: "1:213151400721:web:e51b0d8cdd24206cf682b0"
+};
+firebase.initializeApp(firebaseConfig);
+const db   = firebase.firestore();
+const auth = firebase.auth();
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let unsubRequests, unsubReservations, unsubMenus, unsubLocations;
+let reservationsCache = [];
+let requestsCache     = [];
+let globalMenuPrices  = {};
+let currentMonth = new Date().getMonth();
+let currentYear  = new Date().getFullYear();
+let myChart = null;
+let myChartLokasi = null;
+let myChartPax = null;
+let activeFilter = 'all';
+let expiredCache = [];   // permintaan berstatus kedaluwarsa (sisa fitur lama): tidak di kotak masuk, bisa dipulihkan lewat tab Kedaluwarsa
+
+// ─── Chat-status (localStorage) ───
+const CHAT_KEY = 'ds_chatted_v2';
+
+function _loadChatted() {
+  try { return JSON.parse(localStorage.getItem(CHAT_KEY) || '{}'); }
+  catch { return {}; }
+}
+function isChatted(id)   { return !!_loadChatted()[id]; }
+function markChatted(id) {
+  const d = _loadChatted(); d[id] = Date.now();
+  localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+}
+function unmarkChatted(id) {
+  const d = _loadChatted(); delete d[id];
+  localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+}
+function chattedAt(id) { return _loadChatted()[id] || null; }
+function pruneChat() {
+  const d = _loadChatted();
+  const valid = new Set(requestsCache.map(r => r.id));
+  let dirty = false;
+  Object.keys(d).forEach(k => { if (!valid.has(k)) { delete d[k]; dirty = true; } });
+  if (dirty) localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+}
+
+// ─── Helpers ───
+const fmtIDR    = n => new Intl.NumberFormat('id-ID').format(n || 0);
+const todayStr  = () => new Date().toLocaleDateString('sv-SE');
+const cleanPhone = hp => {
+  let p = (hp || '').replace(/\D/g, '');
+  if (p.startsWith('0')) p = '62' + p.slice(1);
+  return p;
+};
+
+// ═══════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════
+// Jembatan ke aplikasi Android (WebView). Di browser biasa window.DolanAndroid tidak ada, jadi tidak melakukan apa pun.
+// Mengabarkan login/logout supaya aplikasi bisa mendaftarkan perangkat untuk notifikasi (token hanya dikirim ke aplikasi native).
+async function kabariAplikasi(user) {
+  try {
+    if (!window.DolanAndroid) return;
+    if (user) {
+      const t = await user.getIdToken();
+      window.DolanAndroid.postMessage('session\n' + t + '\n' + (user.email || ''));
+    } else {
+      window.DolanAndroid.postMessage('logout');
+    }
+  } catch (e) { /* tidak boleh mengganggu aplikasi web */ }
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    document.getElementById('login-overlay').style.display = 'none';
+    document.getElementById('main-content').style.display  = 'block';
+    initApp();
+  } else {
+    document.getElementById('login-overlay').style.display = 'flex';
+    document.getElementById('main-content').style.display  = 'none';
+    stopListeners();
+  }
+  kabariAplikasi(user);
+});
+
+async function handleLogin() {
+  const btn = document.getElementById('login-btn');
+  const e   = document.getElementById('login-email').value.trim();
+  const p   = document.getElementById('login-pass').value;
+  if (!e || !p) { return Swal.fire('Perhatian', 'Email dan password wajib diisi.', 'warning'); }
+  btn.textContent = 'Memuat...'; btn.disabled = true;
+  try {
+    await auth.signInWithEmailAndPassword(e, p);
+  } catch (err) {
+    const kode = (err && err.code) || '';
+    const pesan = /wrong-password|user-not-found|invalid-credential|invalid-login|invalid-email/.test(kode)
+      ? 'Email atau password salah.'
+      : /too-many-requests/.test(kode) ? 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.'
+      : /network-request-failed/.test(kode) ? 'Tidak ada koneksi internet. Periksa jaringan lalu coba lagi.'
+      : /user-disabled/.test(kode) ? 'Akun ini dinonaktifkan.'
+      : 'Login gagal (' + (kode || (err && err.message) || 'tidak diketahui') + ').';
+    Swal.fire('Login Gagal', pesan, 'error');
+    btn.textContent = 'Masuk Dashboard'; btn.disabled = false;
+  }
+}
+function handleLogout() {
+  Swal.fire({ title:'Keluar?', icon:'question', showCancelButton:true,
+    confirmButtonText:'Ya, logout', cancelButtonText:'Batal' })
+  .then(r => { if (r.isConfirmed) auth.signOut(); });
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+function initApp() {
+  document.getElementById('date-display').textContent =
+    new Date().toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  stopListeners();
+  listenMasterData();
+  listenRequests();
+  listenReservations();
+}
+
+function stopListeners() {
+  [unsubRequests, unsubReservations, unsubMenus, unsubLocations]
+    .forEach(u => { try { if(u) u(); } catch{} });
+}
+
+function forceRefresh() {
+  const icon = document.querySelector('.btn-refresh i');
+  if (icon) { icon.style.animation = 'spin 0.6s linear'; }
+  initApp();
+  setTimeout(() => { if(icon) icon.style.animation = ''; }, 700);
+}
+
+// ═══════════════════════════════════════════
+// MASTER DATA
+// ═══════════════════════════════════════════
+let kapasitasLokasi = {}; // { namaTempat: kapasitas } untuk laporan okupansi
+
+function listenMasterData() {
+  unsubMenus = db.collection('menus').onSnapshot(snap => {
+    const el = document.getElementById('master-menu-list');
+    el.innerHTML = ''; globalMenuPrices = {};
+    snap.forEach(doc => {
+      const d = doc.data();
+      globalMenuPrices[doc.id] = d.price || 0;
+      el.innerHTML += `<div class="master-item">
+        <span>${escapeHtml(doc.id)} — <b style="color:var(--success)">Rp ${fmtIDR(d.price)}</b></span>
+        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" data-id="${escapeHtml(doc.id)}" onclick="deleteDoc('menus', this.dataset.id)"></i>
+      </div>`;
+    });
+    if (!snap.size) el.innerHTML = '<div style="color:#bbb;padding:12px 4px;font-size:0.85rem;">Belum ada menu</div>';
+  });
+
+  unsubLocations = db.collection('locations').onSnapshot(snap => {
+    const el = document.getElementById('master-location-list');
+    el.innerHTML = '';
+    kapasitasLokasi = {};
+    snap.forEach(doc => {
+      const d = doc.data();
+      kapasitasLokasi[d.name] = parseInt(d.capacity, 10) || 0;
+      el.innerHTML += `<div class="master-item">
+        <span>${escapeHtml(d.name)} <span style="color:#aaa;">(${escapeHtml(d.capacity)} pax)</span></span>
+        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" data-id="${escapeHtml(doc.id)}" onclick="deleteDoc('locations', this.dataset.id)"></i>
+      </div>`;
+    });
+    if (!snap.size) el.innerHTML = '<div style="color:#bbb;padding:12px 4px;font-size:0.85rem;">Belum ada lokasi</div>';
+  });
+}
+
+// ═══════════════════════════════════════════
+// REQUESTS / INBOX
+// ═══════════════════════════════════════════
+function listenRequests() {
+  unsubRequests = db.collection('reservation_requests')
+    .orderBy('createdAt','desc')
+    .onSnapshot(snap => {
+      // Permintaan kedaluwarsa (dilepas otomatis oleh server) atau ditolak tidak ditampilkan di kotak masuk.
+      const semua = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      requestsCache = semua.filter(r => r.status !== 'kedaluwarsa' && r.status !== 'ditolak');
+      expiredCache = semua.filter(r => r.status === 'kedaluwarsa');
+      pruneChat();
+      renderInbox();
+      renderReminders();
+    });
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  renderInbox();
+}
+
+function renderInbox() {
+  const badge     = document.getElementById('sidebar-badge');
+  const container = document.getElementById('inbox-container');
+  const emptyEl   = document.getElementById('inbox-empty'); // FIX: di luar container
+
+  // badge selalu menunjukkan TOTAL request (bukan hasil filter)
+  const total = requestsCache.length;
+  document.getElementById('stat-pending').textContent = total;
+  badge.textContent    = total;
+  badge.style.display  = total > 0 ? 'inline-block' : 'none';
+
+  const tabExp = document.getElementById('tab-expired');
+  if (tabExp) tabExp.textContent = 'Kedaluwarsa' + (expiredCache.length ? ' (' + expiredCache.length + ')' : '');
+
+  // search
+  const q = ((document.getElementById('inbox-search') || {}).value || '').toLowerCase().trim();
+
+  if (activeFilter === 'expired') { renderExpired(container, emptyEl, q); return; }
+
+  let items = requestsCache.filter(r => {
+    if (!q) return true;
+    return (r.nama    || '').toLowerCase().includes(q)
+        || (r.nomorHp || '').includes(q)
+        || (r.tempat  || '').toLowerCase().includes(q)
+        || (r.date    || '').includes(q);
+  });
+
+  // chatted filter
+  if (activeFilter === 'chatted')   items = items.filter(r =>  isChatted(r.id));
+  if (activeFilter === 'unchatted') items = items.filter(r => !isChatted(r.id));
+
+  // empty state
+  if (items.length === 0) {
+    container.innerHTML = '';
+    emptyEl.style.display = 'block';
+    let msg = 'Inbox kosong';
+    if (q)                           msg = `Tidak ada hasil untuk "<b>${escapeHtml(q)}</b>"`;
+    else if (activeFilter === 'chatted')   msg = 'Belum ada yang dichat';
+    else if (activeFilter === 'unchatted') msg = 'Semua sudah dichat 🎉';
+    emptyEl.querySelector('p').innerHTML = msg;
+    emptyEl.querySelector('i').className = q ? 'fas fa-search' : 'fas fa-inbox';
+    return;
+  }
+  emptyEl.style.display = 'none';
+
+  if ((document.getElementById('inbox-sort') || {}).value === 'tanggal') {
+    items = [...items].sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || String(a.jam || '').localeCompare(String(b.jam || '')));
+  }
+  container.innerHTML = items.map(r => buildCard(r)).join('');
+  updateBulkBar();
+}
+
+// Tab Kedaluwarsa: permintaan yang dulu dilepas otomatis server (batas 48 jam, kini dihapus). Pulihkan = kembali menunggu di kotak masuk, tanpa batas waktu.
+function renderExpired(container, emptyEl, q) {
+  const items = expiredCache.filter(r => !q
+    || (r.nama || '').toLowerCase().includes(q) || (r.nomorHp || '').includes(q)
+    || (r.tempat || '').toLowerCase().includes(q) || (r.date || '').includes(q))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.jam || '').localeCompare(String(b.jam || '')));
+  if (!items.length) {
+    container.innerHTML = '';
+    emptyEl.style.display = 'block';
+    emptyEl.querySelector('p').innerHTML = q ? `Tidak ada hasil untuk "<b>${escapeHtml(q)}</b>"` : 'Tidak ada permintaan kedaluwarsa';
+    emptyEl.querySelector('i').className = 'fas fa-inbox';
+    updateBulkBar();
+    return;
+  }
+  emptyEl.style.display = 'none';
+  const semuaBtn = `<div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:10px 14px;">
+      <span style="font-size:0.88rem;">${items.length} permintaan kedaluwarsa. Pulihkan agar tampil lagi di kotak masuk.</span>
+      <button class="btn-terima" onclick="pulihkanSemua()"><i class="fas fa-undo"></i> Pulihkan semua</button></div>`;
+  container.innerHTML = semuaBtn + items.map(r => {
+    const safeId = String(r.id).replace(/[^A-Za-z0-9_-]/g, '');
+    return `<div class="request-card" id="card-${safeId}">
+      <div class="card-header"><div style="flex:1;"><div class="card-name">${escapeHtml(r.nama || '–')}</div>
+        <div class="card-phone"><i class="fab fa-whatsapp"></i> ${escapeHtml(r.nomorHp || '–')}</div></div>
+        <span class="card-via">Kedaluwarsa</span></div>
+      <div class="card-meta">
+        <div><i class="fas fa-calendar-day"></i>${escapeHtml(r.date || '–')}</div>
+        <div><i class="fas fa-clock"></i>${escapeHtml(r.jam || '–')}</div>
+        <div><i class="fas fa-users"></i>${escapeHtml(r.jumlah || '–')} Orang</div>
+        <div><i class="fas fa-map-marker-alt"></i>${escapeHtml(r.tempat || '–')}</div>
+      </div>
+      <div class="req-actions"><button class="btn-terima" onclick="pulihkanSatu('${safeId}')"><i class="fas fa-undo"></i> Pulihkan</button></div>
+    </div>`;
+  }).join('');
+  updateBulkBar();
+}
+
+const PULIH_DATA = () => ({ status: 'pending', expiresAt: firebase.firestore.FieldValue.delete(), expiredAt: firebase.firestore.FieldValue.delete(), restoredAt: firebase.firestore.FieldValue.serverTimestamp() });
+
+async function pulihkanSatu(id) {
+  try {
+    await db.collection('reservation_requests').doc(id).update(PULIH_DATA());
+    catatAudit('pulihkan', 'reservation_requests', id, expiredCache.find(x => x.id === id) || {}, { status: 'pending' });
+  } catch (e) { Swal.fire('Error', e.message, 'error'); }
+}
+
+async function pulihkanSemua() {
+  const ids = expiredCache.map(x => x.id);
+  if (!ids.length) return;
+  const res = await Swal.fire({ title: `Pulihkan ${ids.length} permintaan?`, text: 'Semuanya kembali ke kotak masuk berstatus menunggu, tanpa batas waktu.', icon: 'question', showCancelButton: true, confirmButtonText: 'Pulihkan', cancelButtonText: 'Batal' });
+  if (!res.isConfirmed) return;
+  let ok = 0, gagal = 0;
+  for (const id of ids) {
+    try { await db.collection('reservation_requests').doc(id).update(PULIH_DATA()); ok++; } catch (e) { gagal++; }
+  }
+  catatAudit('pulihkan', 'reservation_requests', '(massal)', {}, { dipulihkan: ok, gagal });
+  Swal.fire(gagal ? 'Sebagian gagal' : 'Selesai', `${ok} dipulihkan${gagal ? `, ${gagal} gagal` : ''}.`, gagal ? 'warning' : 'success');
+}
+
+function buildCard(r) {
+  const chatted = isChatted(r.id);
+  const ts      = chatted ? chattedAt(r.id) : null;
+  let chattedLabel = 'Sudah dichat';
+  if (ts) {
+    const d = new Date(ts);
+    chattedLabel += ' • ' + d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})
+                 + ', ' + d.toLocaleDateString('id-ID',{day:'numeric',month:'short'});
+  }
+
+  // menu rows
+  let menuHTML = '<div class="menu-empty">Tidak ada menu tambahan</div>';
+  if (r.menus && r.menus.length > 0) {
+    menuHTML = r.menus.map(m =>
+      `<div class="menu-row"><span>${escapeHtml(m.name)}</span><b>×${escapeHtml(m.quantity)}</b></div>`
+    ).join('');
+  }
+
+  const note = r.note || r.catatan || r.pesan || r.tambahan || '–';
+
+  // Safe ID for onclick — escape single quotes in doc ID (rare but safe)
+  const safeId = String(r.id).replace(/[^A-Za-z0-9_-]/g, '');
+
+  return `<div class="request-card ${chatted ? 'chatted' : ''}" id="card-${safeId}">
+
+    <div class="chatted-banner">
+      <i class="fab fa-whatsapp"></i> ${chattedLabel}
+    </div>
+
+    <div class="card-header">
+      <label style="display:flex;align-items:center;margin-right:10px;cursor:pointer;" title="Pilih untuk tindakan massal"><input type="checkbox" class="sel-box" ${selectedReqs.has(r.id) ? 'checked' : ''} onchange="toggleSelect('${safeId}', this.checked)" style="width:20px;height:20px;"></label>
+      <div style="flex:1;">
+        <div class="card-name">${escapeHtml(r.nama || '–')}</div>
+        <div class="card-phone"><i class="fab fa-whatsapp"></i> ${escapeHtml(r.nomorHp || '–')}</div>
+      </div>
+      <span class="card-via">${escapeHtml(r.via || 'Web')}</span>
+    </div>
+
+    <div class="card-meta">
+      <div><i class="fas fa-calendar-day"></i>${escapeHtml(r.date || '–')}</div>
+      <div><i class="fas fa-clock"></i>${escapeHtml(r.jam || '–')}</div>
+      <div><i class="fas fa-users"></i>${escapeHtml(r.jumlah || '–')} Orang</div>
+      <div><i class="fas fa-map-marker-alt"></i>${escapeHtml(r.tempat || '–')}</div>
+    </div>
+
+    <div class="card-info-box">
+      <div style="margin-bottom:10px;">
+        <div class="info-label"><i class="fas fa-sticky-note"></i> Note</div>
+        <div class="note-bubble">${escapeHtml(note)}</div>
+      </div>
+      <div>
+        <div class="info-label"><i class="fas fa-utensils"></i> Menu</div>
+        ${menuHTML}
+      </div>
+    </div>
+
+    <div class="req-actions">
+      <button class="btn-wa ${chatted ? 'done' : ''}" onclick="handleChat('${safeId}')">
+        ${chatted
+          ? `<span class="dot"></span> Sudah Chat`
+          : `<i class="fab fa-whatsapp"></i> Chat`}
+      </button>
+      <button class="btn-edit-inline" onclick="openEditModal('${safeId}','reservation_requests')"><i class="fas fa-pencil-alt"></i> Edit</button>
+      <button class="btn-tolak"  onclick="rejectRequest('${safeId}')"><i class="fas fa-times"></i> Tolak</button>
+      <button class="btn-terima" onclick="approveRequest('${safeId}')"><i class="fas fa-check"></i> Terima</button>
+    </div>
+
+    ${chatted ? `<div class="reset-hint"><i class="fas fa-undo" style="font-size:0.65rem"></i> Tap "Sudah Chat" untuk reset</div>` : ''}
+  </div>`;
+}
+
+// ─── Handle Chat toggle ───
+async function handleChat(id) {
+  if (isChatted(id)) {
+    Swal.fire({
+      title: 'Reset Status Chat?',
+      text: 'Tandai sebagai belum dichat?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, reset',
+      cancelButtonText: 'Batal',
+      confirmButtonColor: '#ef4444'
+    }).then(res => {
+      if (res.isConfirmed) { unmarkChatted(id); renderInbox(); }
+    });
+    return;
+  }
+  // openWA menjalankan cek AI dulu -- baru tandai "sudah dichat" SETELAH
+  // WA benar-benar terkirim (bukan kalau admin membatalkan di popup AI).
+  await openWA(id);
+}
+
+// ─── WhatsApp pesan ───
+// Sebelum membuka WA, catatan (note/catatan/pesan/tambahan) dicek AI dulu --
+// kalau ada kemungkinan item tambahan berbayar yang belum terhitung, admin
+// bisa lengkapi harga+jumlahnya di situ juga supaya Rincian Pesanan & Total
+// Tagihan di pesan WA sudah benar sebelum terkirim ke customer.
+async function openWA(id) {
+  const r = requestsCache.find(x => x.id === id);
+  if (!r) return;
+
+  const note = r.note || r.catatan || r.pesan || r.tambahan || '';
+  const workingMenus = (r.menus || []).map(m => ({ ...m }));
+
+  await runAiCompletenessCheck(
+    { nomorHp: r.nomorHp, tempat: r.tempat, jumlah: r.jumlah, tambahan: note, menus: workingMenus },
+    {
+      proceedLabel: 'Tetap Kirim',
+      aiCek: r.aiCek,
+      onItemAdd: (entry) => { workingMenus.push(entry); simpanMenuPermintaan(id, r, workingMenus); },
+      onProceed: () => {
+        simpanAiCek('reservation_requests', id, note, workingMenus);
+        sendWaMessage(r, workingMenus, note);
+        markChatted(id);
+        renderInbox();
+      }
+    }
+  );
+}
+
+function sendWaMessage(r, menus, note) {
+  let totalFood = 0, menuLines = '';
+  (menus || []).forEach(m => {
+    // Item custom (dari Asisten AI) bawa harganya sendiri; menu master selalu
+    // pakai harga TERKINI dari koleksi menus.
+    const price = (typeof m.price === 'number') ? m.price : (globalMenuPrices[m.name] || 0);
+    const sub   = price * m.quantity;
+    totalFood  += sub;
+    menuLines  += `- ${m.name} (${m.quantity}x) : Rp ${fmtIDR(sub)}\n`;
+  });
+
+  const ppn   = Math.round(totalFood * 0.1);
+  const total = totalFood + ppn;
+  // OTS atau ada menu custom: DP minimal 200.000 (tetap naik ke 50% kalau
+  // 50%-nya lebih besar dari 200rb, bukan flat 200rb selalu).
+  // "OTS" dan "Custom" adalah entri menu master (harga Rp 0 di Data Master —
+  // customer memilihnya sebagai penanda, bukan menu berharga sungguhan), jadi
+  // dideteksi dari NAMA menu yang dipilih, bukan dari field tempat/via (yang
+  // selalu "Web App V9"/nama lokasi asli, tidak pernah berisi teks "OTS").
+  const est_wa = ReservasiCore.estimasiDp(menus, globalMenuPrices, {
+    ots: (r.tempat || '').toUpperCase().includes('OTS') || (r.via || '').toUpperCase().includes('OTS')
+  });
+  const normalDp_wa = est_wa.dpNormal;
+  const dp    = est_wa.dp;
+  const dpLabel_wa = dp === normalDp_wa ? 'DP 50%' : 'DP';
+
+  const msg =
+    `Halo Kak *${r.nama}* 👋\n` +
+    `Terima kasih sudah reservasi di *Dolan Sawah* 🌾\n\n` +
+    `📋 *Detail Reservasi:*\n` +
+    `🗓 Tanggal : ${r.date}\n` +
+    `⏰ Jam     : ${r.jam}\n` +
+    `👥 Jumlah  : ${r.jumlah} Orang\n` +
+    `📍 Tempat  : ${r.tempat}\n` +
+    (note ? `📝 Catatan : ${note}\n` : '') +
+    `\n*Rincian Pesanan:*\n` +
+    (menuLines || '- Belum ada menu -\n') +
+    `\n─────────────────────\n` +
+    `Subtotal      : Rp ${fmtIDR(totalFood)}\n` +
+    `PPN (10%)     : Rp ${fmtIDR(ppn)}\n` +
+    `*Total Tagihan : Rp ${fmtIDR(total)}*\n` +
+    `─────────────────────\n\n` +
+    `Mohon lakukan pembayaran *${dpLabel_wa}* sebesar:\n` +
+    `👉 *Rp ${fmtIDR(dp)}*\n\n` +
+    `Transfer ke:\n` +
+    `🏦 *BNI* — *1993086184* a.n *CV Dolan Sawah*\n\n` +
+    `Kirimkan bukti transfer untuk kami konfirmasi. Terima kasih! 🙏`;
+
+  window.open(`https://wa.me/${cleanPhone(r.nomorHp)}?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
+// ─── Tolak request ───
+function rejectRequest(id) {
+  const r = requestsCache.find(x => x.id === id);
+  const name = r ? r.nama : 'ini';
+  Swal.fire({
+    title: 'Tolak Permintaan?',
+    text: `Permintaan dari ${name} akan ditandai ditolak (tamu bisa melihat statusnya).`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, tolak',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#e76f51'
+  }).then(res => {
+    if (res.isConfirmed) {
+      db.collection('reservation_requests').doc(id).update({ status: 'ditolak', rejectedAt: firebase.firestore.FieldValue.serverTimestamp(), expiresAt: firebase.firestore.FieldValue.delete() })
+        .then(() => { unmarkChatted(id); catatAudit('tolak', 'reservation_requests', id, r || {}, Object.assign({}, r || {}, { status: 'ditolak' })); })
+        .catch(e => Swal.fire('Error', e.message, 'error'));
+    }
+  });
+}
+
+// ─── Approve request ───
+// Sebelum menampilkan dialog approve (yang menghitung estimasi DP), catatan
+// dicek AI dulu -- kalau ada item tambahan yang kemungkinan berbayar, admin
+// lengkapi harga+jumlahnya di situ juga supaya ikut masuk ke totalFood/DP,
+// bukan cuma nempel di teks catatan tanpa pernah kehitung.
+async function approveRequest(id) {
+  const r = requestsCache.find(x => x.id === id);
+  if (!r) return;
+
+  const note = r.note || r.catatan || r.pesan || r.tambahan || '';
+  const workingMenus = (r.menus || []).map(m => ({ ...m }));
+
+  await runAiCompletenessCheck(
+    { nomorHp: r.nomorHp, tempat: r.tempat, jumlah: r.jumlah, tambahan: note, menus: workingMenus },
+    {
+      proceedLabel: 'Lanjutkan',
+      aiCek: r.aiCek,
+      onItemAdd: (entry) => { workingMenus.push(entry); simpanMenuPermintaan(id, r, workingMenus); },
+      onProceed: () => { simpanAiCek('reservation_requests', id, note, workingMenus); showApproveDpDialog(id, r, workingMenus); }
+    }
+  );
+}
+
+// Audit log: siapa mengubah apa. TIDAK BOLEH menghalangi penyimpanan (gagal -> hanya peringatan di konsol).
+// Aturan Firestore harus mengizinkan create pada koleksi audit_log (lihat firestore.rules di repo reservasids).
+function catatAudit(aksi, koleksi, dokId, sebelum, sesudah) {
+  try {
+    const u = auth.currentUser;
+    const entri = ReservasiCore.buatCatatanAudit(aksi, koleksi, dokId, sebelum, sesudah, u && u.email);
+    entri.at = firebase.firestore.FieldValue.serverTimestamp();
+    db.collection('audit_log').add(entri).catch(err => console.warn('audit_log gagal:', err && err.message));
+  } catch (err) { console.warn('audit_log gagal:', err && err.message); }
+}
+
+// Menyimpan satu persetujuan: salin permintaan -> reservations, hapus dari reservation_requests.
+// Dipakai persetujuan satuan (showApproveDpDialog) dan persetujuan massal (bulkApprove).
+async function simpanApprove(id, r, menus, form) {
+  const data = {
+    ...r, menus, status: 'approved', dp: form.dp, tipeDp: form.pay,
+    approvedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    requestId: id // dipakai halaman pelacak status tamu
+  };
+  delete data.id;
+  // Website utama (reservasids) hanya membaca `tambahan`. Catatan bisa saja
+  // tersimpan di `note` (hasil Edit sebelumnya) -- satukan ke `tambahan`.
+  data.tambahan = r.note || r.catatan || r.pesan || r.tambahan || '';
+  delete data.note; delete data.catatan; delete data.pesan;
+  delete data.expiresAt; // batas waktu hanya untuk permintaan menunggu
+  const newRef = await db.collection('reservations').add(data);
+  await db.collection('reservation_requests').doc(id).delete();
+  unmarkChatted(id);
+  catatAudit('setujui', 'reservations', newRef.id, r, data);
+  return newRef;
+}
+
+async function showApproveDpDialog(id, r, menus) {
+  // hitung estimasi DP
+  // OTS = customer memilih menu master "OTS" (harga Rp 0, penanda "on the
+  // spot" di Data Master) — atau tempat/via mengandung 'OTS', atau tidak ada
+  // pre-order menu sama sekali. Dicek dari NAMA menu, bukan cuma tempat/via,
+  // karena tempat/via yang sebenarnya tidak pernah berisi teks "OTS".
+  // Aturan OTS/Custom/DP/PPN ada di assets/reservasi-core.js (satu sumber, dites): OTS & Custom dikenali dari NAMA menu;
+  // tempat/via yang mengandung 'OTS' juga memicu aturan OTS (DP minimal Rp 200.000, naik ke 50% bila lebih besar).
+  const est = ReservasiCore.estimasiDp(menus, globalMenuPrices, {
+    ots: (r.tempat || '').toUpperCase().includes('OTS') || (r.via || '').toUpperCase().includes('OTS')
+  });
+  const isMinDp200k = est.minimal;
+  const estDP = est.dp;
+  // Label peringatan: OTS (menu OTS / tempat atau via OTS / tanpa menu) atau Menu Custom.
+  const isOTS = (menus || []).some(ReservasiCore.isOtsMenu)
+             || (r.tempat || '').toUpperCase().includes('OTS')
+             || (r.via || '').toUpperCase().includes('OTS')
+             || !(menus && menus.length > 0);
+
+  const { value: form } = await Swal.fire({
+    title: `Setujui — ${escapeHtml(r.nama)}`,
+    html: `
+      ${isMinDp200k ? `<div style="background:#fff7ed;border:1px solid #fcd34d;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:0.8rem;color:#92400e;text-align:left;"><i class='fas fa-bolt'></i> <b>${isOTS ? 'OTS' : 'Menu Custom'}</b> — DP minimal Rp 200.000</div>` : ''}
+      <div style="text-align:left; margin-bottom:4px;">
+        <label style="font-size:0.82rem; font-weight:600; color:#555;">Nominal DP (Rp)</label>
+      </div>
+      <input id="sw-dp" type="number" class="swal2-input"
+        placeholder="Contoh: ${estDP > 0 ? estDP : '150000'}"
+        value="${estDP > 0 ? estDP : ''}">
+
+      <div style="text-align:left; margin: 10px 0 4px;">
+        <label style="font-size:0.82rem; font-weight:600; color:#555;">Metode Pembayaran DP</label>
+      </div>
+      <select id="sw-pay" class="swal2-input" style="margin-top:0;">
+        <option value="Transfer BNI">Transfer BNI</option>
+        <option value="Transfer BRI">Transfer BRI</option>
+        <option value="QRIS">QRIS</option>
+        <option value="Cash">Cash</option>
+      </select>`,
+    showCancelButton: true,
+    confirmButtonText: '<i class="fas fa-check"></i> Simpan & Approve',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#10b981',
+    focusConfirm: false,
+    preConfirm: () => {
+      const dpVal = document.getElementById('sw-dp').value;
+      if (!dpVal || Number(dpVal) <= 0) {
+        Swal.showValidationMessage('Nominal DP wajib diisi dan lebih dari 0');
+        return false;
+      }
+      return { dp: parseInt(dpVal), pay: document.getElementById('sw-pay').value };
+    }
+  });
+
+  if (form) {
+    // Buka tab SEGERA setelah konfirmasi (masih dalam konteks gesture klik) supaya
+    // tidak diblokir popup. Kalau dibuka setelah `await` di bawah, browser sering
+    // memblokirnya karena gesture-nya sudah hilang. Diarahkan ke URL setelah simpan.
+    const dsEmbed = document.documentElement.classList.contains('ds-embed');
+    const viewer = dsEmbed ? null : window.open('about:blank', '_blank');   // di dalam aplikasi induk: tanpa tab baru
+    try {
+      const newRef = await simpanApprove(id, r, menus, form);
+
+      // Sertakan ID dokumen baru supaya viewer bisa buka tepat by-ID (bukan tebak nama).
+      const viewerUrl = `https://dewatalaptop.github.io/reservasids/upgradeV2.html?autoOpen=true&date=${encodeURIComponent(r.date)}&search=${encodeURIComponent(r.nama)}&id=${encodeURIComponent(newRef.id)}`;
+      if (dsEmbed) {   // aplikasi induk membuka modul Reservasi tepat di reservasi yang baru disetujui
+        window.parent.postMessage({ ds: 'open', modul: 'reservasi', q: viewerUrl.split('?')[1] || '' }, window.location.origin);
+        Swal.fire({ icon:'success', title:'Berhasil!', text:'Reservasi disetujui · membuka Reservasi V6', timer:1800, showConfirmButton:false });
+        return;
+      }
+      if (viewer && !viewer.closed) {
+        viewer.location.href = viewerUrl;
+        Swal.fire({ icon:'success', title:'Berhasil!', text:'Reservasi disetujui.', timer:2000, showConfirmButton:false });
+      } else {
+        // Popup diblokir: jangan gagal diam-diam, beri link manual.
+        Swal.fire({
+          icon:'success', title:'Berhasil!',
+          html:`Reservasi disetujui.<br><a href="${viewerUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:12px;padding:9px 16px;background:#10b981;color:#fff;border-radius:6px;text-decoration:none;font-weight:600;">Buka kalender reservasi</a>`,
+          showConfirmButton:true, confirmButtonText:'Tutup'
+        });
+      }
+    } catch (e) {
+      // Batal/gagal simpan: tutup tab kosong yang terlanjur dibuka.
+      if (viewer && !viewer.closed) viewer.close();
+      Swal.fire('Error', e.message, 'error');
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+// RESERVATIONS (Calendar & Stats)
+// ═══════════════════════════════════════════
+function listenReservations() {
+  unsubReservations = db.collection('reservations').onSnapshot(snap => {
+    reservationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderDashboardStats();
+    renderCalendar();
+    renderReminders();
+    // chart hanya update jika canvas ada di DOM
+    if (document.getElementById('chartAnalysis')) updateChart();
+  });
+}
+
+function renderDashboardStats() {
+  const today   = todayStr();
+  const todayPax = reservationsCache
+    .filter(x => x.date === today)
+    .reduce((s, x) => s + (parseInt(x.jumlah) || 0), 0);
+  document.getElementById('stat-today-pax').textContent  = todayPax;
+  document.getElementById('stat-month-total').textContent =
+    reservationsCache.filter(x => new Date(x.date).getMonth() === new Date().getMonth()).length;
+
+  const sorted = [...reservationsCache]
+    .sort((a,b) => (b.approvedAt?.seconds||0) - (a.approvedAt?.seconds||0))
+    .slice(0,5);
+  document.getElementById('recent-list').innerHTML = sorted.length
+    ? sorted.map(r => `
+      <div class="reservation-list-item">
+        <span>
+          <b>${escapeHtml(r.nama)}</b><br>
+          <small style="color:var(--text-muted)">${escapeHtml(r.date)} | ${escapeHtml(r.jam)} | ${escapeHtml(r.tempat)}</small>
+        </span>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+          <button class="btn-edit-sm" data-id="${escapeHtml(r.id)}" onclick="openEditModal(this.dataset.id,'reservations')"><i class="fas fa-pencil-alt"></i></button>
+          <span style="background:var(--primary);color:white;padding:3px 10px;border-radius:12px;font-size:0.78rem;font-weight:700;">${escapeHtml(r.jumlah)} pax</span>
+        </div>
+      </div>`).join('')
+    : '<p style="color:#bbb; margin:0; font-size:0.9rem;">Belum ada reservasi.</p>';
+}
+
+// ═══════════════════════════════════════════
+// CALENDAR
+// ═══════════════════════════════════════════
+const MONTHS = ["Januari","Februari","Maret","April","Mei","Juni",
+                "Juli","Agustus","September","Oktober","November","Desember"];
+
+function renderCalendar() {
+  const grid = document.getElementById('calendar-grid');
+  grid.innerHTML = '';
+  document.getElementById('cal-month-year').textContent = `${MONTHS[currentMonth]} ${currentYear}`;
+
+  const firstDay    = new Date(currentYear, currentMonth, 1).getDay();
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const today       = todayStr();
+
+  for (let i = 0; i < firstDay; i++) grid.innerHTML += '<div></div>';
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const count   = reservationsCache.filter(x => x.date === dateStr).length;
+    const isToday = dateStr === today;
+    grid.innerHTML += `
+      <div class="cal-day ${isToday ? 'today' : ''} ${count > 0 ? 'has-res' : ''}"
+           onclick="showDateDetail('${dateStr}')">
+        ${d}
+        ${count > 0 ? '<div class="cal-dot"></div>' : ''}
+      </div>`;
+  }
+}
+
+function showDateDetail(date) {
+  // format tampilan tanggal
+  const [y,m,d] = date.split('-');
+  const disp = new Date(y, m-1, d).toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('selected-date-text').textContent = disp;
+
+  const items = reservationsCache.filter(x => x.date === date)
+    .sort((a,b) => (a.jam||'').localeCompare(b.jam||''));
+  const list = document.getElementById('day-detail-list');
+
+  list.innerHTML = items.length
+    ? items.map(r => {
+        const phone = cleanPhone(r.nomorHp || '');
+        return `
+      <div class="reservation-list-item">
+        <div>
+          <b>${escapeHtml(r.jam)} — ${escapeHtml(r.nama)}</b><br>
+          <small style="color:var(--text-muted)">${escapeHtml(r.tempat)} · ${escapeHtml(r.jumlah)} pax · DP: Rp ${fmtIDR(r.dp)} (${escapeHtml(r.tipeDp||'–')})</small>
+        </div>
+        <div class="res-item-actions">
+          <button class="btn-edit-sm" data-id="${escapeHtml(r.id)}" onclick="openEditModal(this.dataset.id,'reservations')"><i class="fas fa-pencil-alt"></i> Edit</button>
+          <button class="btn-wa-sm" onclick="window.open('https://wa.me/${phone}')"><i class="fab fa-whatsapp"></i></button>
+        </div>
+      </div>`;
+      }).join('')
+    : '<p style="color:#bbb; margin:0; font-size:0.9rem;">Tidak ada reservasi pada tanggal ini.</p>';
+}
+
+function changeMonth(dir) {
+  currentMonth += dir;
+  if (currentMonth < 0)  { currentMonth = 11; currentYear--; }
+  if (currentMonth > 11) { currentMonth = 0;  currentYear++; }
+  renderCalendar();
+  document.getElementById('selected-date-text').textContent = 'Pilih tanggal';
+  document.getElementById('day-detail-list').innerHTML = '';
+}
+
+// ═══════════════════════════════════════════
+// CHART
+// ═══════════════════════════════════════════
+const MONTH_LABELS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const CHART_PALETTE = ['#2bb0a0','#f7ad53','#37c98f','#7c6cf0','#e76f51','#4aa3df','#f4c152','#e9748b'];
+
+// Gradasi vertikal untuk batang/garis (scriptable agar ikut area chart).
+function vGradient(context, c1, c2) {
+  const chart = context.chart;
+  const { ctx, chartArea } = chart;
+  if (!chartArea) return c1;
+  const g = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+  g.addColorStop(0, c1); g.addColorStop(1, c2);
+  return g;
+}
+
+function updateChart() {
+  const canvas = document.getElementById('chartAnalysis');
+  if (!canvas) return;
+  const curMonth = (currentYear === new Date().getFullYear()) ? new Date().getMonth() : -1;
+
+  // Agregasi setahun: jumlah reservasi & jumlah tamu per bulan, serta per lokasi.
+  const resPerMonth = Array(12).fill(0);
+  const paxPerMonth = Array(12).fill(0);
+  const perLokasi = {};
+  let totalRes = 0, totalPax = 0;
+  reservationsCache.forEach(r => {
+    const d = new Date(r.date);
+    if (d.getFullYear() !== currentYear) return;
+    const pax = parseInt(r.jumlah) || 0;
+    resPerMonth[d.getMonth()]++;
+    paxPerMonth[d.getMonth()] += pax;
+    totalRes++; totalPax += pax;
+    const loc = (r.tempat || 'Lainnya').trim() || 'Lainnya';
+    perLokasi[loc] = (perLokasi[loc] || 0) + 1;
+  });
+
+  ['chart-year','chart-year2','chart-year3'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.textContent = currentYear;
+  });
+
+  // ── Kartu ringkasan ──
+  const topLok = Object.entries(perLokasi).sort((a,b)=>b[1]-a[1]);
+  const tiles = document.getElementById('analysis-tiles');
+  if (tiles) {
+    const avg = totalRes ? Math.round(totalPax / totalRes) : 0;
+    const topName = topLok.length ? topLok[0][0] : '–';
+    const items = [
+      ['fa-calendar-check', 'Total Reservasi', totalRes.toLocaleString('id-ID'), '#2bb0a0'],
+      ['fa-users', 'Total Tamu', totalPax.toLocaleString('id-ID'), '#e97f2e'],
+      ['fa-user-group', 'Rata-rata Tamu/Resv', avg.toLocaleString('id-ID'), '#178a52'],
+      ['fa-location-dot', 'Lokasi Teratas', topName, '#7c6cf0'],
+    ];
+    tiles.innerHTML = items.map(t => `
+      <div class="mini-tile">
+        <div class="mini-ic" style="background:${t[3]}22;color:${t[3]}"><i class="fas ${t[0]}"></i></div>
+        <div><div class="mini-lbl">${t[1]}</div><div class="mini-val" title="${escapeHtml(t[2])}">${escapeHtml(t[2])}</div></div>
+      </div>`).join('');
+  }
+
+  // ── Bar: reservasi per bulan (gradasi + sorot bulan berjalan) ──
+  if (myChart) { myChart.destroy(); myChart = null; }
+  myChart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: MONTH_LABELS,
+      datasets: [{
+        label: 'Jumlah Reservasi',
+        data: resPerMonth,
+        backgroundColor: (c) => c.dataIndex === curMonth
+          ? vGradient(c, '#e9a93f', '#f7cf7a')
+          : vGradient(c, '#1f7a6e', '#5fd3c2'),
+        borderWidth: 0,
+        borderRadius: 8,
+        maxBarThickness: 46
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: '#264653', padding: 10, cornerRadius: 8, displayColors: false }
+      },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1, color: '#9aa4b2' }, grid: { color: 'rgba(16,24,40,.06)' } },
+        x: { ticks: { color: '#9aa4b2' }, grid: { display: false } }
+      }
+    }
+  });
+
+  // ── Doughnut: lokasi terpopuler (top 6 + Lainnya) ──
+  const locCanvas = document.getElementById('chartLokasi');
+  if (locCanvas) {
+    const top = topLok.slice(0, 6);
+    const restSum = topLok.slice(6).reduce((s, x) => s + x[1], 0);
+    const labels = top.map(x => x[0]); const vals = top.map(x => x[1]);
+    if (restSum > 0) { labels.push('Lainnya'); vals.push(restSum); }
+    if (myChartLokasi) { myChartLokasi.destroy(); myChartLokasi = null; }
+    myChartLokasi = new Chart(locCanvas.getContext('2d'), {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data: vals, backgroundColor: CHART_PALETTE.slice(0, labels.length), borderWidth: 2, borderColor: '#fff', hoverOffset: 6 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '62%',
+        plugins: {
+          legend: { position: 'right', labels: { boxWidth: 12, boxHeight: 12, usePointStyle: true, color: '#475467', font: { size: 11 } } },
+          tooltip: { backgroundColor: '#264653', padding: 10, cornerRadius: 8 }
+        }
+      }
+    });
+  }
+
+  // ── Line: tamu per bulan ──
+  const paxCanvas = document.getElementById('chartPax');
+  if (paxCanvas) {
+    if (myChartPax) { myChartPax.destroy(); myChartPax = null; }
+    myChartPax = new Chart(paxCanvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: MONTH_LABELS,
+        datasets: [{
+          label: 'Jumlah Tamu',
+          data: paxPerMonth,
+          borderColor: '#2a9d8f', borderWidth: 3,
+          pointBackgroundColor: '#2a9d8f', pointRadius: 3, pointHoverRadius: 5,
+          tension: 0.38, fill: true,
+          backgroundColor: (c) => vGradient(c, 'rgba(42,157,143,0)', 'rgba(42,157,143,.35)')
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { backgroundColor: '#264653', padding: 10, cornerRadius: 8, displayColors: false }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { color: '#9aa4b2' }, grid: { color: 'rgba(16,24,40,.06)' } },
+          x: { ticks: { color: '#9aa4b2' }, grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+// ═══════════════════════════════════════════
+// DATA MASTER
+// ═══════════════════════════════════════════
+async function addMenu() {
+  const { value: name } = await Swal.fire({
+    title: 'Nama Menu',
+    input: 'text',
+    inputPlaceholder: 'e.g. Paket Keluarga',
+    showCancelButton: true,
+    inputValidator: v => !v.trim() && 'Nama menu wajib diisi'
+  });
+  if (!name) return;
+  const { value: price } = await Swal.fire({
+    title: 'Harga (Rp)',
+    input: 'number',
+    inputPlaceholder: '100000',
+    showCancelButton: true,
+    inputValidator: v => (!v || Number(v) <= 0) && 'Harga harus lebih dari 0'
+  });
+  if (price) {
+    await db.collection('menus').doc(name.trim()).set({ price: parseInt(price) })
+      .catch(e => Swal.fire('Error', e.message, 'error'));
+  }
+}
+
+function deleteDoc(col, id) {
+  Swal.fire({
+    title: 'Hapus?', text: `"${id}" akan dihapus permanen.`,
+    icon: 'warning', showCancelButton: true,
+    confirmButtonText: 'Hapus', cancelButtonText: 'Batal',
+    confirmButtonColor: '#e76f51'
+  }).then(res => {
+    if (res.isConfirmed) db.collection(col).doc(id).delete()
+      .catch(e => Swal.fire('Error', e.message, 'error'));
+  });
+}
+
+// ═══════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════
+function switchTab(tabId, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('tab-'+tabId).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+  closeSidebar();
+  window.scrollTo(0, 0);
+
+  // render chart lazy (first open)
+  if (tabId === 'analysis') { setTimeout(updateChart, 50); renderLaporanOps(); }
+  if (tabId === 'audit') muatRiwayat();
+}
+
+// ═══════════════════════════════════════════
+// TINDAKAN MASSAL (inbox)
+// ═══════════════════════════════════════════
+const selectedReqs = new Set();
+
+function toggleSelect(id, on) {
+  if (on) selectedReqs.add(id); else selectedReqs.delete(id);
+  updateBulkBar();
+}
+function clearSelection() { selectedReqs.clear(); renderInbox(); }
+function updateBulkBar() {
+  // buang pilihan yang sudah tidak ada (disetujui/ditolak/kedaluwarsa)
+  for (const id of [...selectedReqs]) if (!requestsCache.some(r => r.id === id)) selectedReqs.delete(id);
+  const bar = document.getElementById('bulk-bar');
+  if (!bar) return;
+  bar.style.display = selectedReqs.size > 0 ? 'flex' : 'none';
+  document.getElementById('bulk-count').textContent = selectedReqs.size + ' permintaan dipilih';
+}
+
+async function bulkApprove() {
+  const list = requestsCache.filter(r => selectedReqs.has(r.id));
+  if (!list.length) return;
+  const rows = list.map((r, i) => {
+    const est = ReservasiCore.estimasiDp(r.menus || [], globalMenuPrices, {
+      ots: (r.tempat || '').toUpperCase().includes('OTS') || (r.via || '').toUpperCase().includes('OTS')
+    });
+    return `<tr><td style="text-align:left;padding:6px 4px;"><b>${escapeHtml(r.nama || '–')}</b><br><small>${escapeHtml(r.date || '')} ${escapeHtml(r.jam || '')} · ${escapeHtml(r.tempat || '')} · ${escapeHtml(r.jumlah || '')} org</small></td>
+      <td style="padding:6px 4px;"><input id="bulk-dp-${i}" type="number" min="1" value="${est.dp > 0 ? est.dp : ''}" style="width:110px;padding:6px;border:1px solid #d1d5db;border-radius:8px;"></td></tr>`;
+  }).join('');
+  const { value: form } = await Swal.fire({
+    title: `Setujui ${list.length} permintaan`,
+    html: `<div style="font-size:0.8rem;color:#92400e;background:#fff7ed;border:1px solid #fcd34d;border-radius:8px;padding:6px 10px;margin-bottom:10px;text-align:left;">DP sudah terisi estimasi per permintaan (bisa diubah). Pemeriksaan kelengkapan AI dilewati pada persetujuan massal.</div>
+      <div style="max-height:46vh;overflow:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="text-align:left;">Tamu</th><th>DP (Rp)</th></tr>${rows}</table></div>
+      <div style="text-align:left;margin:10px 0 4px;"><label style="font-size:0.82rem;font-weight:600;color:#555;">Metode Pembayaran DP (semua)</label></div>
+      <select id="bulk-pay" class="swal2-input" style="margin-top:0;"><option>Transfer BNI</option><option>Transfer BRI</option><option>QRIS</option><option>Cash</option></select>`,
+    showCancelButton: true, confirmButtonText: 'Setujui semua', cancelButtonText: 'Batal', confirmButtonColor: '#10b981', focusConfirm: false,
+    preConfirm: () => {
+      const dps = list.map((_, i) => parseInt(document.getElementById('bulk-dp-' + i).value, 10));
+      if (dps.some(d => !d || d <= 0)) { Swal.showValidationMessage('Semua nominal DP wajib diisi dan lebih dari 0'); return false; }
+      return { dps, pay: document.getElementById('bulk-pay').value };
+    }
+  });
+  if (!form) return;
+  Swal.fire({ title: 'Menyimpan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  let ok = 0; const gagal = [];
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    try { await simpanApprove(r.id, r, (r.menus || []).map(m => ({ ...m })), { dp: form.dps[i], pay: form.pay }); ok++; selectedReqs.delete(r.id); }
+    catch (e) { gagal.push(`${r.nama || r.id}: ${e.message}`); }
+  }
+  renderInbox();
+  Swal.fire({ icon: gagal.length ? 'warning' : 'success', title: `${ok} dari ${list.length} disetujui`, html: gagal.length ? `Gagal:<br>${gagal.map(escapeHtml).join('<br>')}` : '', confirmButtonColor: '#10b981' });
+}
+
+async function bulkReject() {
+  const list = requestsCache.filter(r => selectedReqs.has(r.id));
+  if (!list.length) return;
+  const res = await Swal.fire({
+    title: `Tolak ${list.length} permintaan?`, text: 'Ditandai ditolak (tamu bisa melihat statusnya).', icon: 'warning',
+    showCancelButton: true, confirmButtonText: 'Ya, tolak semua', cancelButtonText: 'Batal', confirmButtonColor: '#e76f51'
+  });
+  if (!res.isConfirmed) return;
+  let ok = 0; const gagal = [];
+  for (const r of list) {
+    try {
+      await db.collection('reservation_requests').doc(r.id).update({ status: 'ditolak', rejectedAt: firebase.firestore.FieldValue.serverTimestamp(), expiresAt: firebase.firestore.FieldValue.delete() });
+      unmarkChatted(r.id); selectedReqs.delete(r.id); ok++;
+      catatAudit('tolak', 'reservation_requests', r.id, r, Object.assign({}, r, { status: 'ditolak' }));
+    } catch (e) { gagal.push(`${r.nama || r.id}: ${e.message}`); }
+  }
+  renderInbox();
+  Swal.fire({ icon: gagal.length ? 'warning' : 'success', title: `${ok} dari ${list.length} ditolak`, html: gagal.length ? gagal.map(escapeHtml).join('<br>') : '', confirmButtonColor: '#10b981' });
+}
+
+// ═══════════════════════════════════════════
+// PENGINGAT (logika di assets/reservasi-core.js: ReservasiCore.daftarPengingat)
+// ═══════════════════════════════════════════
+const REMINDER_GROUPS = [
+  { key: 'kedaluwarsa', icon: 'fa-hourglass-half', title: 'Permintaan hampir kedaluwarsa', hint: 'Segera proses, kalau tidak kursinya dilepas otomatis.' },
+  { key: 'h3', icon: 'fa-calendar-check', title: 'Pengingat H-3', hint: 'Batas reschedule dan pembatalan dengan DP kembali.' },
+  { key: 'h1', icon: 'fa-bell', title: 'Pengingat H-1 / hari H', hint: 'Konfirmasi kedatangan dan peraturan.' },
+  { key: 'terimaKasih', icon: 'fa-heart', title: 'Ucapan terima kasih', hint: '3 jam setelah jam reservasi.' }
+];
+
+function renderReminders() {
+  const box = document.getElementById('reminder-container');
+  if (!box || typeof ReservasiCore === 'undefined') return;
+  const out = ReservasiCore.daftarPengingat(reservationsCache, requestsCache, Date.now());
+  const total = REMINDER_GROUPS.reduce((n, g) => n + out[g.key].length, 0);
+  const badge = document.getElementById('reminder-badge');
+  if (badge) { badge.textContent = total; badge.style.display = total > 0 ? 'inline-block' : 'none'; }
+
+  box.innerHTML = REMINDER_GROUPS.map(g => {
+    const items = out[g.key];
+    const rows = items.length ? items.map(it => {
+      if (g.key === 'kedaluwarsa') {
+        const q = it.req, sisa = it.sisaJam < 1 ? 'kurang dari 1 jam' : Math.floor(it.sisaJam) + ' jam lagi';
+        return `<div class="rem-row"><div class="rem-info"><b>${escapeHtml(q.nama || '–')}</b><span>${escapeHtml(q.date || '')} ${escapeHtml(q.jam || '')} · ${escapeHtml(q.tempat || '')} · ${escapeHtml(q.jumlah || '')} orang · kedaluwarsa ${sisa}</span></div>
+          <button class="rem-btn alt" onclick="switchTab('inbox', document.querySelector('[data-tab=inbox]'))"><i class="fas fa-inbox"></i> Proses</button></div>`;
+      }
+      const r = it;
+      const sub = ReservasiCore.hitungSubtotal(r, globalMenuPrices);
+      const bayar = ReservasiCore.statusBayar(r, ReservasiCore.hitungGrandTotal(sub));
+      const jenis = g.key === 'terimaKasih' ? 'thanks' : g.key;
+      return `<div class="rem-row"><div class="rem-info"><b>${escapeHtml(r.nama || '–')}</b><span>${escapeHtml(r.date)} ${escapeHtml(r.jam || '')} · ${escapeHtml(r.tempat || '')} · ${escapeHtml(r.jumlah || '')} orang</span></div>
+        <span class="rem-pay ${bayar.kode}">${escapeHtml(bayar.label)}</span>
+        <button class="rem-btn" data-id="${escapeHtml(r.id)}" onclick="sendReminder(this.dataset.id,'${jenis}')"><i class="fab fa-whatsapp"></i> Kirim</button></div>`;
+    }).join('') : '<div class="rem-empty">Tidak ada.</div>';
+    return `<div class="rem-group"><h3><i class="fas ${g.icon}"></i> ${g.title} <small>${items.length ? '(' + items.length + ') ' : ''}${g.hint}</small></h3>${rows}</div>`;
+  }).join('');
+}
+
+function sendReminder(id, jenis) {
+  const r = reservationsCache.find(x => x.id === id);
+  if (!r) return;
+  // Buka WhatsApp SEGERA (masih dalam gesture klik) supaya tidak diblokir popup.
+  const url = 'https://wa.me/' + ReservasiCore.nomorWa(r.nomorHp) + '?text=' + encodeURIComponent(ReservasiCore.pesanPengingat(jenis, r));
+  const w = window.open(url, '_blank');
+  if (!w) Swal.fire({ icon: 'info', title: 'Pop-up diblokir', html: `<a href="${url}" target="_blank" rel="noopener">Buka WhatsApp</a>` });
+  const upd = jenis === 'thanks'
+    ? { thankYouSent: true }
+    : { ['reminders.' + jenis]: firebase.firestore.FieldValue.serverTimestamp() };
+  db.collection('reservations').doc(id).update(upd)
+    .catch(e => Swal.fire('Gagal menandai terkirim', e.message, 'error'));
+}
+setInterval(() => { try { renderReminders(); } catch (e) {} }, 60000);
+
+function renderLaporanOps() {
+  const box = document.getElementById('laporan-ops');
+  if (!box || typeof ReservasiCore === 'undefined') return;
+  const bulan = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+  const o = ReservasiCore.laporanOkupansi(reservationsCache, kapasitasLokasi, bulan);
+  const k = ReservasiCore.laporanKonversi(requestsCache, reservationsCache);
+  const baris = o.baris.length ? o.baris.map(b => `<tr><td>${escapeHtml(b.tempat)}</td><td>${b.reservasi}</td><td>${b.tamu}</td><td>${b.rataTamu}</td><td>${b.okupansiPersen === null ? '–' : b.okupansiPersen + '%'}</td></tr>`).join('')
+    : '<tr><td colspan="5" style="color:#9ca3af;">Belum ada reservasi bulan ini.</td></tr>';
+  const jam = o.jamTersibuk.length ? o.jamTersibuk.map(j => `${escapeHtml(j.jam)} (${j.jumlah}x)`).join(', ') : '–';
+  box.innerHTML = `
+    <style>
+      .lap-card { background:#fff; border-radius:14px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); margin-bottom:14px; }
+      .lap-card h3 { margin:0 0 4px; font-size:1rem; } .lap-card small { color:#6b7280; }
+      .lap-tbl { width:100%; border-collapse:collapse; margin-top:10px; font-size:0.88rem; }
+      .lap-tbl th, .lap-tbl td { text-align:left; padding:7px 6px; border-bottom:1px solid #f1f5f9; } .lap-tbl th { color:#6b7280; font-weight:600; }
+      .lap-kpi { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; } .lap-kpi div { background:#f8fafc; border-radius:10px; padding:10px 14px; min-width:110px; }
+      .lap-kpi b { display:block; font-size:1.25rem; } .lap-kpi span { font-size:0.75rem; color:#6b7280; }
+    </style>
+    <div class="lap-card"><h3>Okupansi per Tempat — bulan ini</h3>
+      <small>Rata-rata tamu per reservasi dibanding kapasitas tempat. ${o.totalReservasi} reservasi, ${o.totalTamu} tamu. Jam tersibuk: ${jam}.</small>
+      <div style="overflow:auto;"><table class="lap-tbl"><tr><th>Tempat</th><th>Reservasi</th><th>Tamu</th><th>Rata-rata</th><th>vs kapasitas</th></tr>${baris}</table></div></div>
+    <div class="lap-card"><h3>Konversi Permintaan Tamu</h3>
+      <small>Hanya permintaan lewat form baru yang bisa dilacak sampai akhir (sejak 30 Okt 2026). Permintaan lama dihapus saat disetujui sehingga tidak bisa dihitung mundur.</small>
+      <div class="lap-kpi"><div><b>${k.disetujui}</b><span>Disetujui</span></div><div><b>${k.menunggu}</b><span>Menunggu</span></div><div><b>${k.ditolak}</b><span>Ditolak</span></div><div><b>${k.kedaluwarsa}</b><span>Kedaluwarsa</span></div>
+        <div><b>${k.persenDisetujui === null ? '–' : k.persenDisetujui + '%'}</b><span>Tingkat disetujui</span></div></div></div>`;
+}
+
+async function muatRiwayat() {
+  const box = document.getElementById('audit-container');
+  box.innerHTML = '<div class="rem-empty">Memuat...</div>';
+  try {
+    const snap = await db.collection('audit_log').orderBy('at', 'desc').limit(100).get();
+    if (snap.empty) { box.innerHTML = '<div class="rem-empty">Belum ada riwayat.</div>'; return; }
+    const AKSI = { tambah: 'Tambah', ubah: 'Ubah', hapus: 'Hapus', setujui: 'Setujui', tolak: 'Tolak', pulihkan: 'Pulihkan' };
+    const fmt = v => v === null || v === undefined || v === '' ? '–' : escapeHtml(v);
+    box.innerHTML = snap.docs.map(d => {
+      const e = d.data();
+      const waktu = e.at && e.at.toDate ? e.at.toDate().toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      const rinci = Object.entries(e.perubahan || {}).map(([f, v]) =>
+        typeof v === 'string' ? `${escapeHtml(f)} ${escapeHtml(v)}` : `${escapeHtml(f)}: ${fmt(v.dari)} → ${fmt(v.ke)}`).join(' · ');
+      return `<div class="rem-row"><div class="rem-info"><b>${escapeHtml(AKSI[e.aksi] || e.aksi)} — ${escapeHtml(e.nama || '–')} <small style="font-weight:400;color:#6b7280;">(${escapeHtml(e.tanggal || '')})</small></b>
+        <span>${escapeHtml(waktu)} · ${escapeHtml(e.oleh || '–')}${rinci ? ' · ' + rinci : ''}</span></div></div>`;
+    }).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="rem-empty">Riwayat belum bisa dibaca: ' + escapeHtml(err.message) + '. Pastikan aturan Firestore untuk audit_log sudah diterbitkan.</div>';
+  }
+}
+
+function openSidebar() {
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('sidebar-overlay').classList.add('show');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('show');
+}
+</script>
+
+<!-- spin keyframe (for refresh icon) -->
+<style>
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+<!-- EDIT RESERVATION MODAL -->
+<div id="edit-modal-overlay" onclick="handleOverlayClick(event)">
+  <div id="edit-modal">
+    <div class="modal-header">
+      <div>
+        <h3><i class="fas fa-edit"></i> Edit Reservasi</h3>
+        <small id="edit-modal-subtitle">Memuat data...</small>
+      </div>
+      <button class="modal-close" onclick="closeEditModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label><i class="fas fa-user"></i> Nama Pemesan</label>
+          <input type="text" id="ef-nama" placeholder="Nama lengkap">
+        </div>
+        <div class="form-group">
+          <label><i class="fab fa-whatsapp"></i> Nomor HP</label>
+          <input type="tel" id="ef-hp" placeholder="08xx">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label><i class="fas fa-calendar-day"></i> Tanggal</label>
+          <input type="date" id="ef-date">
+        </div>
+        <div class="form-group">
+          <label><i class="fas fa-clock"></i> Jam</label>
+          <input type="time" id="ef-jam">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label><i class="fas fa-users"></i> Jumlah Orang</label>
+          <input type="number" id="ef-jumlah" min="1" placeholder="0">
+        </div>
+        <div class="form-group">
+          <label><i class="fas fa-map-marker-alt"></i> Tempat</label>
+          <select id="ef-tempat"></select>
+        </div>
+      </div>
+      <div class="form-row" id="ef-dp-row">
+        <div class="form-group">
+          <label><i class="fas fa-money-bill-wave"></i> DP (Rp)</label>
+          <input type="number" id="ef-dp" min="0" placeholder="0">
+        </div>
+        <div class="form-group">
+          <label><i class="fas fa-credit-card"></i> Metode Bayar DP</label>
+          <select id="ef-tipe-dp">
+            <option value="Transfer BNI">Transfer BNI</option>
+            <option value="Transfer BRI">Transfer BRI</option>
+            <option value="QRIS">QRIS</option>
+            <option value="Cash">Cash</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row single">
+        <div class="form-group">
+          <label><i class="fas fa-sticky-note"></i> Catatan</label>
+          <textarea id="ef-note" placeholder="Catatan / permintaan khusus customer..."></textarea>
+        </div>
+      </div>
+      <div class="section-divider">
+        <span><i class="fas fa-utensils"></i> Menu Pesanan</span>
+        <button class="btn-add-row" onclick="addMenuRow()"><i class="fas fa-plus"></i> Tambah Menu</button>
+      </div>
+      <div id="edit-menu-rows"></div>
+      <div id="edit-menu-empty" style="color:#bbb;font-size:0.82rem;padding:8px 2px;display:none;">
+        Belum ada menu. Tap "Tambah Menu" untuk menambahkan.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal-cancel" onclick="closeEditModal()">Batal</button>
+      <button class="btn-modal-save" id="btn-save-edit" onclick="saveEdit()">
+        <i class="fas fa-save"></i> Simpan Perubahan
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ASISTEN AI: overlay loading saat menganalisa -->
+<div id="ai-loading-overlay">
+  <div class="ai-loading-box">
+    <i class="fas fa-robot"></i>
+    <p>Asisten AI sedang memeriksa catatan...</p>
+    <div class="ai-progress-track"><div class="ai-progress-fill" id="ai-progress-fill"></div></div>
+    <div id="ai-progress-text">0%</div>
+  </div>
+</div>
+
+<!-- ASISTEN AI: hasil pemeriksaan kelengkapan data -->
+<div id="ai-check-modal-overlay" onclick="if(event.target===this) closeAiCheckModal()">
+  <div id="ai-check-modal">
+    <div class="modal-header">
+      <div><h3><i class="fas fa-robot"></i> Asisten AI</h3><small>Cek Kelengkapan Data</small></div>
+      <button class="modal-close" onclick="closeAiCheckModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body" id="ai-check-content"></div>
+    <div class="modal-footer">
+      <button class="btn-modal-cancel" onclick="closeAiCheckModal()">Perbaiki Dulu</button>
+      <button class="btn-modal-save" id="ai-check-save-anyway-btn">
+        <i class="fas fa-save"></i> Tetap Simpan
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==============================================
+// EDIT MODAL STATE
+// ==============================================
+let editingDocId   = null;   // Firestore document ID
+let editCollection = null;   // 'reservations' or 'reservation_requests'
+let locationsList  = [];     // [{id, name, capacity}] from Firestore cache
+
+// editLocations: diisi saat modal dibuka via loadLocationsForModal()
+let editLocations = [];  // [{id, name, capacity}]
+async function loadLocationsForModal() {
+  const snap = await db.collection('locations').get();
+  editLocations = snap.docs.map(d => ({ id: d.id, name: d.data().name || d.id, capacity: d.data().capacity || 0 }));
+  editLocations.sort((a,b) => a.name.localeCompare(b.name));
+}
+
+// ==============================================
+// OPEN EDIT MODAL
+// source: 'reservations' or 'reservation_requests'
+// ==============================================
+async function openEditModal(docId, source) {
+  editingDocId   = docId;
+  editCollection = source;
+
+  // Disable save while loading
+  const saveBtn = document.getElementById('btn-save-edit');
+  saveBtn.disabled = true;
+  saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memuat...';
+
+  // Show overlay — reset scroll modal body dulu
+  const modalBody = document.querySelector('#edit-modal .modal-body');
+  if (modalBody) modalBody.scrollTop = 0;
+  document.getElementById('edit-modal-overlay').classList.add('show');
+  document.body.style.overflow = 'hidden';
+
+  // Load locations & document in parallel
+  await Promise.all([loadLocationsForModal(), (async () => {
+    const doc = await db.collection(source).doc(docId).get();
+    if (!doc.exists) {
+      closeEditModal();
+      return Swal.fire('Error', 'Data tidak ditemukan.', 'error');
+    }
+    const r = doc.data();
+
+    // subtitle
+    document.getElementById('edit-modal-subtitle').textContent =
+      (source === 'reservations' ? 'Reservasi Approved' : 'Request Pending') + ' — ' + (r.nama || docId);
+
+    // Fill basic fields
+    document.getElementById('ef-nama').value   = r.nama    || '';
+    document.getElementById('ef-hp').value     = r.nomorHp || '';
+    document.getElementById('ef-date').value   = r.date    || '';
+    document.getElementById('ef-jam').value    = r.jam     || '';
+    document.getElementById('ef-jumlah').value = r.jumlah  || '';
+    document.getElementById('ef-note').value   = r.note || r.catatan || r.pesan || r.tambahan || '';
+    document.getElementById('ef-dp').value     = r.dp      || '';
+
+    // Show/hide DP row based on source
+    const dpRow = document.getElementById('ef-dp-row');
+    dpRow.style.display = source === 'reservations' ? '' : 'none';
+
+    // Metode bayar
+    const tipeDpSel = document.getElementById('ef-tipe-dp');
+    if (r.tipeDp) {
+      for (let opt of tipeDpSel.options) {
+        if (opt.value === r.tipeDp) { opt.selected = true; break; }
+      }
+    }
+
+    // Populate location dropdown
+    const tempSel = document.getElementById('ef-tempat');
+    tempSel.innerHTML = '';
+    editLocations.forEach(loc => {
+      const opt = document.createElement('option');
+      opt.value = loc.name;
+      opt.textContent = loc.name + (loc.capacity ? ' (' + loc.capacity + ' pax)' : '');
+      if (loc.name === r.tempat) opt.selected = true;
+      tempSel.appendChild(opt);
+    });
+    // If current tempat not in list, add it
+    if (r.tempat && !editLocations.find(l => l.name === r.tempat)) {
+      const opt = document.createElement('option');
+      opt.value = r.tempat; opt.textContent = r.tempat; opt.selected = true;
+      tempSel.insertBefore(opt, tempSel.firstChild);
+    }
+
+    // Populate menus
+    const menuRows = document.getElementById('edit-menu-rows');
+    menuRows.innerHTML = '';
+    const menus = (r.menus && Array.isArray(r.menus)) ? r.menus : [];
+    menus.forEach(m => {
+      // Menu yang masih ada di master pakai baris select biasa (harga selalu
+      // ikut harga TERKINI). Item custom/menu yang sudah dihapus dari master
+      // pakai baris custom supaya harga yang TERSIMPAN tidak diam-diam hilang.
+      if (Object.prototype.hasOwnProperty.call(globalMenuPrices, m.name)) {
+        addMenuRow(m.name, m.quantity);
+      } else {
+        addCustomMenuRow(m.name, m.quantity, m.price || 0);
+      }
+    });
+    updateMenuEmpty();
+  })()]);
+
+  saveBtn.disabled = false;
+  saveBtn.innerHTML = '<i class="fas fa-save"></i> Simpan Perubahan';
+}
+
+// ==============================================
+// MENU ROW MANAGEMENT
+// ==============================================
+function addMenuRow(menuName, qty) {
+  const menuNames = Object.keys(globalMenuPrices);
+  if (menuNames.length === 0) {
+    // Fallback: allow text input
+    const row = document.createElement('div');
+    row.className = 'menu-edit-row';
+    row.innerHTML =
+      '<input type="text" class="me-name" placeholder="Nama menu" value="' + escapeHtml(menuName||'') + '">' +
+      '<input type="number" class="me-qty" min="1" value="' + escapeHtml(qty||1) + '" placeholder="Qty">' +
+      '<button class="btn-del-row" onclick="removeMenuRow(this)"><i class="fas fa-trash"></i></button>';
+    document.getElementById('edit-menu-rows').appendChild(row);
+  } else {
+    const options = menuNames.map(n =>
+      '<option value="' + escapeHtml(n) + '"' + (n === menuName ? ' selected' : '') + '>' + escapeHtml(n) + '</option>'
+    ).join('');
+    const row = document.createElement('div');
+    row.className = 'menu-edit-row';
+    row.innerHTML =
+      '<select class="me-name">' + options + '</select>' +
+      '<input type="number" class="me-qty" min="1" value="' + escapeHtml(qty||1) + '" placeholder="Qty">' +
+      '<button class="btn-del-row" onclick="removeMenuRow(this)"><i class="fas fa-trash"></i></button>';
+    document.getElementById('edit-menu-rows').appendChild(row);
+  }
+  updateMenuEmpty();
+}
+
+// Baris item custom (nama+harga bebas, bukan dari master menu). Dipakai saat
+// Asisten AI menemukan item di catatan yang tidak cocok dengan menu manapun,
+// supaya tetap bisa dihitung ke total pesanan tanpa harus dibuatkan menu
+// permanen dulu di master data.
+function addCustomMenuRow(name, qty, price) {
+  const row = document.createElement('div');
+  row.className = 'menu-edit-row custom-menu-row';
+  row.innerHTML =
+    '<input type="text" class="me-name" placeholder="Nama item custom" value="' + escapeHtml(name||'') + '">' +
+    '<input type="number" class="me-qty" min="1" value="' + escapeHtml(qty||1) + '" placeholder="Qty">' +
+    '<input type="number" class="me-price" min="0" value="' + escapeHtml(price||0) + '" placeholder="Harga">' +
+    '<button class="btn-del-row" onclick="removeMenuRow(this)"><i class="fas fa-trash"></i></button>';
+  document.getElementById('edit-menu-rows').appendChild(row);
+  updateMenuEmpty();
+}
+
+function removeMenuRow(btn) {
+  btn.closest('.menu-edit-row').remove();
+  updateMenuEmpty();
+}
+
+function updateMenuEmpty() {
+  const rows = document.getElementById('edit-menu-rows').querySelectorAll('.menu-edit-row');
+  document.getElementById('edit-menu-empty').style.display = rows.length === 0 ? 'block' : 'none';
+}
+
+// ==============================================
+// SAVE EDIT
+// ==============================================
+async function saveEdit() {
+  const saveBtn = document.getElementById('btn-save-edit');
+  saveBtn.disabled = true;
+  saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+
+  // Collect fields
+  const nama    = document.getElementById('ef-nama').value.trim();
+  const nomorHp = document.getElementById('ef-hp').value.trim();
+  const date    = document.getElementById('ef-date').value;
+  const jam     = document.getElementById('ef-jam').value;
+  const jumlah  = parseInt(document.getElementById('ef-jumlah').value) || 0;
+  const tempat  = document.getElementById('ef-tempat').value;
+  const note    = document.getElementById('ef-note').value.trim();
+
+  // Validate
+  if (!nama || !date || !jam || !jumlah || !tempat) {
+    saveBtn.disabled = false;
+    saveBtn.innerHTML = '<i class="fas fa-save"></i> Simpan Perubahan';
+    return Swal.fire('Periksa Form', 'Nama, tanggal, jam, jumlah, dan tempat wajib diisi.', 'warning');
+  }
+
+  // Collect menus dari DOM. Dibuat sebagai fungsi (bukan sekali di awal) karena
+  // Asisten AI bisa menambah baris menu (item custom yang dilengkapi harga)
+  // SETELAH titik ini tapi SEBELUM admin benar-benar klik "Tetap Simpan" --
+  // jadi harus dibaca ulang tepat sebelum disimpan, bukan pakai snapshot lama.
+  const collectMenusFromDom = () => {
+    const menus = [];
+    document.querySelectorAll('#edit-menu-rows .menu-edit-row').forEach(row => {
+      const isCustom = row.classList.contains('custom-menu-row');
+      const nameEl = row.querySelector('.me-name');
+      const qtyEl  = row.querySelector('.me-qty');
+      const name   = (nameEl ? nameEl.value.trim() : '');
+      const qty    = parseInt(qtyEl ? qtyEl.value : 1) || 1;
+      if (!name) return;
+      if (isCustom) {
+        const priceEl = row.querySelector('.me-price');
+        menus.push({ name, quantity: qty, price: parseInt(priceEl ? priceEl.value : 0) || 0 });
+      } else {
+        menus.push({ name, quantity: qty });
+      }
+    });
+    return menus;
+  };
+
+  const resetSaveBtn = () => {
+    saveBtn.disabled = false;
+    saveBtn.innerHTML = '<i class="fas fa-save"></i> Simpan Perubahan';
+  };
+
+  const docEdit = (editCollection === 'reservations' ? reservationsCache : requestsCache).find(x => x.id === editingDocId) || {};
+  await runAiCompletenessCheck(
+    { nomorHp, tempat, jumlah, tambahan: note, menus: collectMenusFromDom() },
+    {
+      proceedLabel: 'Tetap Simpan',
+      aiCek: docEdit.aiCek,
+      onCancel: resetSaveBtn,
+      onItemAdd: (entry) => {
+        if (typeof entry.price === 'number') addCustomMenuRow(entry.name, entry.quantity, entry.price);
+        else addMenuRow(entry.name, entry.quantity);
+      },
+      onProceed: async () => {
+        const koleksiEdit = editCollection, dokIdEdit = editingDocId;
+        const sebelumEdit = (koleksiEdit === 'reservations' ? reservationsCache : requestsCache).find(x => x.id === dokIdEdit) || null;
+        const updates = {
+          nama, nomorHp, date, jam,
+          jumlah: jumlah.toString(),
+          tempat,
+          // Catatan disimpan di field `tambahan` (dibaca website utama reservasids
+          // & form reservasimandiri). Field `note` lama dihapus supaya tidak ada
+          // dua versi catatan yang saling bertentangan.
+          tambahan: note,
+          note: firebase.firestore.FieldValue.delete(),
+          menus: collectMenusFromDom(),
+          lastEditedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        updates.aiCek = { k: aiCekKey(note, updates.menus), at: firebase.firestore.FieldValue.serverTimestamp() };
+        if (editCollection === 'reservations') {
+          updates.dp     = parseInt(document.getElementById('ef-dp').value) || 0;
+          updates.tipeDp = document.getElementById('ef-tipe-dp').value;
+        }
+        try {
+          await db.collection(editCollection).doc(editingDocId).update(updates);
+          catatAudit('ubah', koleksiEdit, dokIdEdit, sebelumEdit, Object.assign({}, sebelumEdit || {}, { nama, nomorHp, date, jam, jumlah: updates.jumlah, tempat, tambahan: note, menus: updates.menus }, koleksiEdit === 'reservations' ? { dp: updates.dp, tipeDp: updates.tipeDp } : {}));
+          closeEditModal();
+          Swal.fire({
+            icon: 'success', title: 'Tersimpan!',
+            text: 'Data reservasi ' + nama + ' berhasil diperbarui.',
+            timer: 2000, showConfirmButton: false
+          });
+          // Re-render will happen automatically via onSnapshot listeners
+        } catch(e) {
+          Swal.fire('Error', e.message, 'error');
+        }
+        resetSaveBtn();
+      }
+    }
+  );
+}
+
+// ==============================================
+// CLOSE MODAL
+// ==============================================
+function closeEditModal() {
+  document.getElementById('edit-modal-overlay').classList.remove('show');
+  document.body.style.overflow = '';
+  editingDocId = null; editCollection = null;
+}
+
+function handleOverlayClick(e) {
+  if (e.target === document.getElementById('edit-modal-overlay')) closeEditModal();
+}
+
+// ESC key to close
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeEditModal();
+  // Enter di kolom login = tekan "Masuk Dashboard"
+  if (e.key === 'Enter' && e.target && (e.target.id === 'login-email' || e.target.id === 'login-pass')) handleLogin();
+});
+
+// =========================================
+// ASISTEN AI: CEK KELENGKAPAN CATATAN
+// =========================================
+// Dipanggil sebelum menyimpan edit / mengirim WA chat / lanjut approve.
+// Cloud Function yang sama dipakai di app kalender admin (reservasids) --
+// 1 backend, dua frontend, karena keduanya berbagi Firestore project
+// reservasi-dolan-sawah. Fail-open: kalau AI gagal/timeout, aksi tetap
+// jalan tanpa peringatan.
+const AI_FUNCTIONS_BASE_URL = 'https://asia-southeast2-reservasi-dolan-sawah.cloudfunctions.net';
+let pendingAiItems = [];
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// editLocations biasanya sudah diisi loadLocationsForModal() saat modal Edit
+// dibuka -- tapi Chat/Approve bisa terjadi TANPA pernah membuka modal Edit,
+// jadi di-load di sini juga kalau masih kosong.
+async function getCapacityForLocationNameAdmin(name) {
+  if (editLocations.length === 0) {
+    try { await loadLocationsForModal(); } catch (e) { /* fail-open, biar rule capacity dilewati */ }
+  }
+  const loc = editLocations.find(l => l.name === name);
+  return loc ? loc.capacity : null;
+}
+
+// Batas tunggu pemeriksaan AI. Lewat dari ini, aksi tetap jalan (fail-open) supaya admin tidak menunggu lama.
+const AI_TIMEOUT_MS = 12000;
+
+async function callAiFunction(functionName, payload) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Belum login');
+  const token = await user.getIdToken();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${AI_FUNCTIONS_BASE_URL}/${functionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error(`AI function gagal (${res.status})`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Kunci hasil pemeriksaan: catatan + daftar menu (nama, jumlah, harga custom).
+// Disimpan di dokumen (field aiCek.k) setelah admin melanjutkan, sehingga
+// pemeriksaan berikutnya untuk catatan+menu yang sama tidak memanggil AI lagi
+// dan item yang sudah ditangani tidak ditanyakan ulang.
+function aiCekKey(note, menus) {
+  const src = JSON.stringify([String(note || '').trim(), (menus || []).map(m => [m.name, m.quantity, typeof m.price === 'number' ? m.price : null]).map(x => JSON.stringify(x)).sort()]);
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
+  return h.toString(36) + '-' + src.length;
+}
+
+function simpanAiCek(koleksi, id, note, menus) {
+  db.collection(koleksi).doc(id).update({ aiCek: { k: aiCekKey(note, menus), at: firebase.firestore.FieldValue.serverTimestamp() } })
+    .catch(e => console.warn('Simpan tanda cek AI gagal:', e && e.message));
+}
+
+// Item tambahan dari popup AI (beserta harga custom) langsung disimpan ke
+// permintaan, supaya Chat/Terima berikutnya tidak perlu input ulang.
+function simpanMenuPermintaan(id, r, menus) {
+  const baru = menus.map(m => ({ ...m }));
+  db.collection('reservation_requests').doc(id).update({ menus: baru })
+    .then(() => catatAudit('ubah', 'reservation_requests', id, r, Object.assign({}, r, { menus: baru })))
+    .catch(e => Swal.fire('Gagal menyimpan item', e.message, 'error'));
+}
+
+// --- Progress bar simulasi (bukan API streaming, lihat catatan di reservasids) ---
+let aiProgressInterval = null;
+let aiProgressValue = 0;
+
+function showAiLoadingProgress() {
+  aiProgressValue = 0;
+  document.getElementById('ai-progress-fill').style.width = '0%';
+  document.getElementById('ai-progress-text').textContent = '0%';
+  document.getElementById('ai-loading-overlay').classList.add('show');
+  if (aiProgressInterval) clearInterval(aiProgressInterval);
+  aiProgressInterval = setInterval(() => {
+    const remaining = 90 - aiProgressValue;
+    aiProgressValue += Math.max(remaining * 0.08, 0.3);
+    if (aiProgressValue > 90) aiProgressValue = 90;
+    document.getElementById('ai-progress-fill').style.width = aiProgressValue + '%';
+    document.getElementById('ai-progress-text').textContent = Math.round(aiProgressValue) + '%';
+  }, 200);
+}
+
+function hideAiLoadingProgress() {
+  if (aiProgressInterval) { clearInterval(aiProgressInterval); aiProgressInterval = null; }
+  document.getElementById('ai-progress-fill').style.width = '100%';
+  document.getElementById('ai-progress-text').textContent = '100%';
+  setTimeout(() => { document.getElementById('ai-loading-overlay').classList.remove('show'); }, 250);
+}
+
+// Sama persis dengan buildRuleFlags di functions/index.js -- dihitung di sisi
+// klien juga supaya kalau ternyata tidak ada catatan untuk dianalisis AI,
+// hasilnya sudah langsung diketahui TANPA menunggu jaringan sama sekali.
+function buildRuleFlagsClient(reservation, capacity) {
+  const flags = [];
+  const r = reservation || {};
+  if (!r.nomorHp) {
+    flags.push({ field: 'nomorHp', severity: 'warning', message: 'Nomor HP kosong -- tidak bisa kirim konfirmasi/ucapan terima kasih via WhatsApp.' });
+  }
+  if ((r.dp || 0) > 0 && !r.tipeDp) {
+    flags.push({ field: 'tipeDp', severity: 'warning', message: 'DP diisi tapi tipe pembayaran DP belum dipilih.' });
+  }
+  if (!Array.isArray(r.menus) || r.menus.length === 0) {
+    flags.push({ field: 'menus', severity: 'warning', message: 'Belum ada paket menu dipilih -- estimasi total akan Rp0.' });
+  }
+  if (typeof capacity === 'number' && r.jumlah && r.jumlah > capacity) {
+    flags.push({ field: 'jumlah', severity: 'warning', message: `Jumlah peserta (${r.jumlah}) melebihi kapasitas tempat (${capacity} orang).` });
+  }
+  return flags;
+}
+
+// reservationLike: { nomorHp, tempat, jumlah, tambahan, menus }
+// opts.onProceed(): dipanggil kalau tidak ada temuan sama sekali, ATAU admin
+//   pilih tombol lanjut (label sesuai opts.proceedLabel) -- di sinilah aksi
+//   sesungguhnya (simpan / kirim WA / lanjut approve) benar-benar dijalankan.
+// opts.onItemAdd(entry): dipanggil setiap admin klik "Tambahkan" pada 1 item.
+//   entry = {name, quantity} (cocok menu asli) atau {name, quantity, price}
+//   (item custom). Popup TIDAK tertutup setelah ini -- admin bisa lengkapi
+//   beberapa item sekaligus sebelum klik tombol lanjut.
+// opts.onCancel(): dipanggil kalau admin pilih "Perbaiki Dulu"/tutup popup
+//   TANPA klik tombol lanjut (mis. reset tombol Simpan di form Edit).
+// opts.proceedLabel: teks tombol lanjut, default "Tetap Simpan".
+async function runAiCompletenessCheck(reservationLike, opts) {
+  const { onProceed, onItemAdd, onCancel, proceedLabel, aiCek } = opts;
+  const capacity = await getCapacityForLocationNameAdmin(reservationLike.tempat);
+  const ruleFlags = buildRuleFlagsClient(reservationLike, capacity);
+  const note = (reservationLike.tambahan || '').trim();
+  const sudahDicek = !!(aiCek && aiCek.k && aiCek.k === aiCekKey(note, reservationLike.menus));
+
+  // Tidak ada catatan untuk dianalisis, atau catatan+menu ini sudah pernah
+  // diperiksa dan ditangani admin -> tidak perlu hubungi server sama sekali.
+  if (!note || sudahDicek) {
+    if (ruleFlags.length === 0) { onProceed(); return; }
+    showAiCheckModal(ruleFlags, [], { onProceed, onItemAdd, onCancel, proceedLabel });
+    return;
+  }
+
+  // Deteksi aturan (instan, tanpa jaringan): pola "nama + jumlah" seperti "sate ayam 30".
+  // Tetap jalan walau AI gagal, supaya item berbayar tidak diam-diam terlewat.
+  const knownMenuNames = Object.keys(globalMenuPrices);
+  const aturanItems = ReservasiCore.deteksiItemCatatan(note, knownMenuNames, reservationLike.menus);
+
+  showAiLoadingProgress();
+  let analisis = {}, aiGagal = false;
+  try {
+    const result = await callAiFunction('checkReservationCompleteness', {
+      reservation: reservationLike,
+      capacity,
+      knownMenuNames
+    });
+    analisis = result.tambahanAnalysis || {};
+    aiGagal = !!analisis.error;
+  } catch (e) {
+    console.warn('Pengecekan AI tidak tersedia, pakai deteksi otomatis saja:', e);
+    aiGagal = true;
+  }
+  hideAiLoadingProgress();
+
+  // possibleMatch yang bukan nama menu sungguhan akan terhitung Rp0 -> jadikan item custom (harga diisi admin).
+  const aiItems = ReservasiCore.gabungItemCatatan(analisis.items || [], aturanItems)
+    .map(it => it.possibleMatch && !Object.prototype.hasOwnProperty.call(globalMenuPrices, it.possibleMatch) ? { ...it, possibleMatch: null } : it);
+
+  if (ruleFlags.length === 0 && aiItems.length === 0 && !aiGagal) {
+    onProceed();
+    return;
+  }
+
+  const flags = aiGagal
+    ? ruleFlags.concat([{ field: 'ai', severity: 'warning', message: `AI sedang sibuk. Hasil di bawah hanya dari deteksi otomatis sederhana; baca ulang catatan: "${note.slice(0, 200)}"` }])
+    : ruleFlags;
+  showAiCheckModal(flags, aiItems, { onProceed, onItemAdd, onCancel, proceedLabel });
+}
+
+let pendingAiRuleFlags = [];
+let pendingAiAddedFlags = [];
+let pendingAiOnProceed = null;
+let pendingAiOnItemAdd = null;
+let pendingAiOnCancel = null;
+
+function showAiCheckModal(ruleFlags, aiItems, { onProceed, onItemAdd, onCancel, proceedLabel }) {
+  pendingAiRuleFlags = ruleFlags;
+  pendingAiItems = aiItems;
+  pendingAiAddedFlags = aiItems.map(() => false);
+  pendingAiOnProceed = onProceed;
+  pendingAiOnItemAdd = onItemAdd;
+  pendingAiOnCancel = onCancel || null;
+
+  renderAiCheckModalContent();
+
+  const btn = document.getElementById('ai-check-save-anyway-btn');
+  btn.innerHTML = `<i class="fas fa-save"></i> ${escapeHtml(proceedLabel || 'Tetap Simpan')}`;
+  btn.onclick = () => {
+    closeAiCheckModalNoCancel();
+    pendingAiOnProceed();
+  };
+
+  document.getElementById('ai-check-modal-overlay').classList.add('show');
+}
+
+function renderAiCheckModalContent() {
+  const content = document.getElementById('ai-check-content');
+  const ruleFlags = pendingAiRuleFlags;
+  const aiItems = pendingAiItems;
+
+  let html = '';
+  if (ruleFlags.length > 0) {
+    html += '<div style="font-size:0.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;"><i class="fas fa-exclamation-triangle"></i> Data Kurang Lengkap</div>';
+    html += ruleFlags.map(f => `<div class="ai-flag-item">${escapeHtml(f.message)}</div>`).join('');
+  }
+  if (aiItems.length > 0) {
+    html += '<div style="font-size:0.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:0.04em;margin:14px 0 6px;"><i class="fas fa-comment-dots"></i> Kemungkinan Menu Tambahan Belum Dihitung</div>';
+    html += aiItems.map((item, idx) => {
+      if (pendingAiAddedFlags[idx]) {
+        return `
+        <div class="ai-item-card">
+          <div class="mentioned-text">"${escapeHtml(item.mentionedText || '')}"</div>
+          <div class="ai-item-inputs"><span style="color:var(--success);font-weight:700;font-size:0.82rem;"><i class="fas fa-check-circle"></i> Sudah ditambahkan</span></div>
+        </div>`;
+      }
+      const qty = parseInt(item.suggestedQuantity) > 0 ? parseInt(item.suggestedQuantity) : 1;
+      const matchedPrice = item.possibleMatch ? (globalMenuPrices[item.possibleMatch] || 0) : 0;
+      return `
+        <div class="ai-item-card">
+          <div class="mentioned-text">"${escapeHtml(item.mentionedText || '')}"<small>${escapeHtml(item.note || '')}</small></div>
+          <div class="ai-item-inputs">
+            <input type="number" id="ai-item-${idx}-qty" value="${qty}" min="1" placeholder="Jml">
+            ${item.possibleMatch
+              ? `<span class="ai-item-matched-label">x Rp${fmtIDR(matchedPrice)} (${escapeHtml(item.possibleMatch)})</span>`
+              : `<input type="number" id="ai-item-${idx}-price" min="0" placeholder="Harga satuan (Rp)">`}
+            <button type="button" onclick="addAiItemToForm(${idx})"><i class="fas fa-plus"></i> Tambahkan</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+  content.innerHTML = html || '<p>Tidak ada catatan.</p>';
+}
+
+// Tutup popup TANPA menganggap ini "batal" -- dipakai saat tombol lanjut
+// (Tetap Simpan/Kirim/Lanjutkan) yang diklik, bukan saat admin benar-benar
+// membatalkan.
+function closeAiCheckModalNoCancel() {
+  document.getElementById('ai-check-modal-overlay').classList.remove('show');
+}
+
+// Dipanggil dari tombol X / "Perbaiki Dulu" / klik di luar popup -- ini
+// pembatalan sungguhan (WA tidak dikirim, approve tidak lanjut, dst).
+function closeAiCheckModal() {
+  closeAiCheckModalNoCancel();
+  if (pendingAiOnCancel) pendingAiOnCancel();
+}
+
+// Dipanggil dari tombol "Tambahkan" per item di modal AI. Kalau item cocok
+// dengan menu asli (possibleMatch), harga ikut menu tsb & hanya jumlah yang
+// dipakai dari input. Kalau tidak cocok, admin isi harga manual di situ juga.
+// Popup TETAP TERBUKA setelah ini supaya admin bisa lengkapi item lain,
+// sampai klik tombol lanjut di footer.
+function addAiItemToForm(idx) {
+  const item = pendingAiItems[idx];
+  if (!item || pendingAiAddedFlags[idx]) return;
+
+  const qtyInput = document.getElementById(`ai-item-${idx}-qty`);
+  const quantity = parseInt(qtyInput.value) || 1;
+
+  let entry;
+  if (item.possibleMatch) {
+    entry = { name: item.possibleMatch, quantity };
+  } else {
+    const priceInput = document.getElementById(`ai-item-${idx}-price`);
+    const price = parseInt(priceInput.value) || 0;
+    if (price <= 0) {
+      priceInput.style.borderColor = 'var(--danger)';
+      Swal.fire({ icon:'warning', title:'Isi harga dulu', text:'Harga satuan wajib diisi sebelum menambahkan.', timer:2200, showConfirmButton:false });
+      return;
+    }
+    entry = { name: ReservasiCore.namaItemCatatan(item.mentionedText), quantity, price };
+  }
+
+  pendingAiAddedFlags[idx] = true;
+  pendingAiOnItemAdd(entry);
+  renderAiCheckModalContent();
+}
+</script>
+</body>
+</html>
