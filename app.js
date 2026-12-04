@@ -1833,7 +1833,7 @@ function executePrint() {
             if (!win) return showToast("Pop-up diblokir browser.", "error");
             win.document.write(buildPrintTableHtml(sortedList, { showMenu, showKontak, showDp, showNote, showHarga, sortBy, tanggalPanjang, totalPax, totalDp, totalOmset }));
             win.document.close();
-            setTimeout(() => { win.focus(); win.print(); }, 500);
+            printWhenImagesReady(win);
             closePopup('printOptionsPopup');
             return;
         }
@@ -1911,6 +1911,16 @@ function executePrint() {
  * Rekap Dapur (total porsi per menu), nama tamu besar, kotak CATATAN, tanda rombongan,
  * kolom centang "Hadir", total di kaki tabel, nomor halaman di setiap lembar.
  */
+// Cetak setelah gambar (logo) selesai dimuat, paling lama 3 detik, supaya logo tidak kosong di kertas.
+function printWhenImagesReady(win) {
+    const t0 = Date.now();
+    (function tunggu() {
+        const imgs = Array.from(win.document.images || []);
+        if (imgs.every(i => i.complete) || Date.now() - t0 > 3000) { win.focus(); win.print(); }
+        else setTimeout(tunggu, 100);
+    })();
+}
+
 function buildPrintTableHtml(list, o) {
     const esc = (v) => escapeHtml(v == null ? '' : String(v));
     const rp = (n) => 'Rp ' + formatRupiah(n || 0);
@@ -1922,7 +1932,6 @@ function buildPrintTableHtml(list, o) {
 
     // ---------- Ikon garis (SVG, hitam) ----------
     const I = {
-        logo: `<svg viewBox="0 0 64 64" class="logo"><circle cx="32" cy="32" r="30" fill="#000"/><path d="M10 44c8-3 14-3 22 0s14 3 22 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M8 51c9-3 15-3 24 0s15 3 24 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M14 37c6-2 12-2 18 0s12 2 18 0" stroke="#fff" stroke-width="2" fill="none" opacity=".75"/><path d="M32 33V12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M32 17c-6-1-9-5-9-9 6 0 9 4 9 9zM32 24c6-1 9-5 9-9-6 0-9 4-9 9zM32 30c-6-1-9-5-9-9 6 0 9 4 9 9z" fill="#fff"/></svg>`,
         cal: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
         ppl: `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.9.2 5 2.4 5 5.8"/></svg>`,
         wal: `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3"/></svg>`,
@@ -2050,7 +2059,8 @@ function buildPrintTableHtml(list, o) {
   /* Kepala */
   .hero { position: relative; display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; border-bottom: 2.5pt solid #000; overflow: hidden; }
   .hero .terr { position: absolute; right: 0; top: 0; width: 46%; height: 100%; stroke: #d0d0d0; stroke-width: 1.1; }
-  svg.logo { width: 54px; height: 54px; stroke: none; position: relative; }
+  .logo-img { position: relative; height: 82px; width: auto; display: block; }
+  .sub { font-size: 8pt; color: #333; margin-top: 3px; letter-spacing: .02em; }
   .ttl { position: relative; flex: 1; }
   .brand { font-size: 8pt; font-weight: 800; letter-spacing: .34em; }
   .brand small { font-weight: 400; letter-spacing: .1em; color: #555; margin-left: 6px; }
@@ -2146,8 +2156,8 @@ function buildPrintTableHtml(list, o) {
   .where { font-weight: 700; font-size: 8.5pt; }
   body.lega ul.menu { font-size: 9.5pt; } body.lega ul.menu .det { font-size: 7.6pt; } body.lega ul.menu .q { height: 16px; line-height: 14px; font-size: 8.3pt; }
 </style></head><body class="${!o.showHarga && !o.showDp ? 'lega' : ''}"><div class="page">
-  <div class="hero">${terraces}${I.logo}
-    <div class="ttl"><div class="brand">DOLAN SAWAH</div><h1>Daftar Reservasi</h1></div>
+  <div class="hero">${terraces}<img class="logo-img" src="${new URL('logo-dolan-sawah.png', location.href).href}" alt="Dolan Sawah">
+    <div class="ttl"><h1>Daftar Reservasi</h1><div class="sub">Lembar kerja tim · ${list.length} reservasi · ${o.totalPax} tamu</div></div>
     <div class="datebox"><div class="dd">${esc(o.tanggalPanjang.split(', ')[1].split(' ')[0])}</div><div class="dm"><b>${esc(o.tanggalPanjang.split(', ')[0])}</b><span>${esc(o.tanggalPanjang.split(', ')[1].split(' ').slice(1).join(' '))}</span></div></div>
   </div>
   <div class="meta"><span>Diurutkan menurut ${urut}</span><span>Dicetak ${dicetak}</span></div>
