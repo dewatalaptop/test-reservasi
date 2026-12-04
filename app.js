@@ -1822,39 +1822,23 @@ function executePrint() {
 
         let contentHtml = '';
 
-        if (format === 'table') {
-            const rows = sortedList.map((r, i) => {
-                let menuStr = '-';
-                if (showMenu) {
-                    if (r.menus && Array.isArray(r.menus) && r.menus.length > 0) {
-                        menuStr = r.menus.map(m => {
-                            const details = detailMenu[m.name] || [];
-                            const detailStr = details.length > 0 ? `<br><span style="color:#555; font-size:0.85em;">(${escapeHtml(details.join(', '))})</span>` : '';
-                            const priceStr = showHarga ? (() => {
-                                const price = (typeof m.price === 'number') ? m.price : (menuPrices[m.name] || 0);
-                                return ` <span style="color:#666;">— Rp ${formatRupiah(price)} x ${escapeHtml(m.quantity)} = Rp ${formatRupiah(price * (parseInt(m.quantity)||0))}</span>`;
-                            })() : '';
-                            return `${escapeHtml(m.quantity)}x ${escapeHtml(m.name)}${priceStr}${detailStr}`;
-                        }).join('<br>');
-                    } else if (r.menu) {
-                        menuStr = escapeHtml(r.menu);
-                    }
-                }
-                return `<tr>
-                    <td style="text-align:center;">${i+1}</td>
-                    <td style="text-align:center;">${escapeHtml(r.jam)}</td>
-                    <td><b>${escapeHtml(r.nama)}</b>${showKontak ? `<br><small>${escapeHtml(r.nomorHp||'-')}</small>` : ''}</td>
-                    <td style="text-align:center;">${escapeHtml(r.jumlah)}</td>
-                    <td>${escapeHtml(r.tempat)}</td>
-                    ${showMenu ? `<td>${menuStr}</td>` : ''}
-                    ${showHarga ? `<td style="text-align:right;">Rp ${formatRupiah(getReservationOrderTotal(r))}</td>` : ''}
-                    ${showDp ? `<td>${r.dp > 0 ? formatRupiah(r.dp) : 'Belum'}</td>` : ''}
-                    ${showNote ? `<td>${escapeHtml(r.tambahan||'-')}</td>` : ''}
-                </tr>`;
-            }).join('');
+        // Tanggal laporan lengkap: "Sabtu, 6 Desember 2026" (tanggalDipilih = "MM-DD").
+        const [pm, pd] = tanggalDipilih.split('-').map(Number);
+        const pDate = new Date(currentYear, pm - 1, pd);
+        const hariNama = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][pDate.getDay()];
+        const tanggalPanjang = `${hariNama}, ${pd} ${monthNames[pm - 1]} ${currentYear}`;
 
-            contentHtml = summaryHtml + `<table class="print-table"><thead><tr><th>No</th><th>Jam</th><th>Nama</th><th>Pax</th><th>Tempat</th>${showMenu?'<th>Menu</th>':''}${showHarga?'<th>Total</th>':''}${showDp?'<th>DP</th>':''}${showNote?'<th>Catatan</th>':''}</tr></thead><tbody>${rows}</tbody></table>`;
-        } else {
+        if (format === 'table') {
+            const win = window.open('', '_blank');
+            if (!win) return showToast("Pop-up diblokir browser.", "error");
+            win.document.write(buildPrintTableHtml(sortedList, { showMenu, showKontak, showDp, showNote, showHarga, sortBy, tanggalPanjang, totalPax, totalDp, totalOmset }));
+            win.document.close();
+            setTimeout(() => { win.focus(); win.print(); }, 500);
+            closePopup('printOptionsPopup');
+            return;
+        }
+
+        {
             contentHtml = summaryHtml + `<div class="print-grid">` + sortedList.map((r, i) => {
                 let menuHtml = '';
                 if (showMenu) {
@@ -1912,13 +1896,272 @@ function executePrint() {
                 @media print { .print-grid { grid-template-columns: 1fr 1fr; } }
             </style>
             </head><body>
-            <h3 style="text-align:center; margin:0;">Laporan Dolan Sawah</h3><p style="text-align:center; margin:5px 0 20px 0; border-bottom:1px solid #000; padding-bottom:10px;">${tanggalDipilih} ${monthNames[currentMonth]} ${currentYear}</p>
+            <h3 style="text-align:center; margin:0;">Laporan Dolan Sawah</h3><p style="text-align:center; margin:5px 0 20px 0; border-bottom:1px solid #000; padding-bottom:10px;">${tanggalPanjang}</p>
             ${contentHtml}
             </body></html>`);
         win.document.close();
         setTimeout(() => { win.focus(); win.print(); }, 500);
         closePopup('printOptionsPopup');
     } catch (err) { console.error(err); showToast("Kesalahan saat cetak.", "error"); }
+}
+
+/**
+ * Cetak mode Tabel: lembar hitam-putih A4 yang bisa ditempel untuk tim. Logo, kotak tanggal,
+ * ringkasan (tetap penuh walau DP/harga disembunyikan), grafik kepadatan per jam & per tempat,
+ * Rekap Dapur (total porsi per menu), nama tamu besar, kotak CATATAN, tanda rombongan,
+ * kolom centang "Hadir", total di kaki tabel, nomor halaman di setiap lembar.
+ */
+function buildPrintTableHtml(list, o) {
+    const esc = (v) => escapeHtml(v == null ? '' : String(v));
+    const rp = (n) => 'Rp ' + formatRupiah(n || 0);
+    const now = new Date();
+    const dicetak = `${now.getDate()} ${monthNames[now.getMonth()]} ${now.getFullYear()}, ${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}`;
+    const pax = (r) => parseInt(r.jumlah) || 0;
+    const jamH = (r) => { const h = parseInt(String(r.jam || '').split(/[.:]/)[0], 10); return isNaN(h) ? null : h; };
+    const ROMBONGAN = 20;
+
+    // ---------- Ikon garis (SVG, hitam) ----------
+    const I = {
+        logo: `<svg viewBox="0 0 64 64" class="logo"><circle cx="32" cy="32" r="30" fill="#000"/><path d="M10 44c8-3 14-3 22 0s14 3 22 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M8 51c9-3 15-3 24 0s15 3 24 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M14 37c6-2 12-2 18 0s12 2 18 0" stroke="#fff" stroke-width="2" fill="none" opacity=".75"/><path d="M32 33V12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M32 17c-6-1-9-5-9-9 6 0 9 4 9 9zM32 24c6-1 9-5 9-9-6 0-9 4-9 9zM32 30c-6-1-9-5-9-9 6 0 9 4 9 9z" fill="#fff"/></svg>`,
+        cal: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
+        ppl: `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.9.2 5 2.4 5 5.8"/></svg>`,
+        wal: `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3"/></svg>`,
+        alr: `<svg viewBox="0 0 24 24"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.3v.2"/></svg>`,
+        chart: `<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`,
+        pin: `<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`,
+        pot: `<svg viewBox="0 0 24 24"><path d="M4 11h16v3a6 6 0 01-6 6h-4a6 6 0 01-6-6z"/><path d="M2 11h20M9 4c0 2 2 2 2 4M14 4c0 2 2 2 2 4"/></svg>`,
+        tel: `<svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 005 5L15 12l5 2v4a2 2 0 01-2 2A16 16 0 013 5a2 2 0 012-2z"/></svg>`,
+        note: `<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
+        cash: `<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/></svg>`,
+        star: `<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`,
+    };
+
+    // ---------- Angka ringkasan ----------
+    const sudahDp = list.filter(r => parseFloat(r.dp) > 0).length;
+    const rombongan = list.filter(r => pax(r) >= ROMBONGAN).length;
+    const pctDp = list.length ? Math.round(sudahDp / list.length * 100) : 0;
+
+    // ---------- Grafik kepadatan per jam (pax) ----------
+    const hours = list.map(jamH).filter(h => h != null);
+    let chartHtml = '', peakInfo = null;
+    if (hours.length) {
+        const h0 = Math.min(...hours), h1 = Math.max(...hours);
+        const byH = {}; list.forEach(r => { const h = jamH(r); if (h != null) { byH[h] = byH[h] || { pax: 0, n: 0 }; byH[h].pax += pax(r); byH[h].n++; } });
+        const maxP = Math.max(...Object.values(byH).map(x => x.pax), 1);
+        const peak = Object.entries(byH).sort((a, b) => b[1].pax - a[1].pax)[0];
+        peakInfo = { jam: String(peak[0]).padStart(2, '0') + '.00', pax: peak[1].pax, n: peak[1].n };
+        let bars = '';
+        for (let h = h0; h <= h1; h++) {
+            const v = byH[h] || { pax: 0, n: 0 };
+            const ht = Math.round(v.pax / maxP * 100);
+            bars += `<div class="bar${String(h) === peak[0] ? ' peak' : ''}"><i>${v.pax || ''}</i><b style="height:${ht}%"></b><span>${String(h).padStart(2, '0')}</span></div>`;
+        }
+        chartHtml = `<div class="panel chart"><div class="ph">${I.chart}<span>Kepadatan tamu per jam</span><em>puncak pukul ${String(peak[0]).padStart(2, '0')}.00 · ${peak[1].pax} pax</em></div><div class="bars">${bars}</div></div>`;
+    }
+
+    // ---------- Pemakaian tempat ----------
+    const byT = {}; list.forEach(r => { const t = r.tempat || 'Belum diisi'; byT[t] = byT[t] || { pax: 0, n: 0 }; byT[t].pax += pax(r); byT[t].n++; });
+    const tList = Object.entries(byT).sort((a, b) => b[1].pax - a[1].pax);
+    const maxT = Math.max(...tList.map(x => x[1].pax), 1);
+    const tempatHtml = `<div class="panel places"><div class="ph">${I.pin}<span>Per tempat</span></div>${tList.map(([t, v]) =>
+        `<div class="pl"><span class="pn">${esc(t)}</span><span class="pb"><b style="width:${Math.round(v.pax / maxT * 100)}%"></b></span><span class="pv">${v.pax} pax · ${v.n}</span></div>`).join('')}</div>`;
+
+    // ---------- Rekap dapur: total porsi per menu ----------
+    const byM = {};
+    list.forEach(r => { if (Array.isArray(r.menus)) r.menus.forEach(m => { byM[m.name] = (byM[m.name] || 0) + (parseInt(m.quantity) || 0); }); });
+    const mList = Object.entries(byM).sort((a, b) => b[1] - a[1]);
+    const tanpaMenu = list.filter(r => !(Array.isArray(r.menus) && r.menus.length)).length;
+    const dapurHtml = (o.showMenu && mList.length) ? `<section class="kitchen"><div class="kh">${I.pot}<span>Rekap Dapur</span><em>total porsi seluruh reservasi hari ini${tanpaMenu ? ` · ${tanpaMenu} reservasi belum menentukan menu` : ''}</em></div>
+        <div class="kgrid">${mList.map(([n, q]) => `<div class="ki"><b>${q}</b><span>${esc(n)}</span></div>`).join('')}</div></section>` : '';
+
+    // ---------- Baris tabel ----------
+    const groupKey = (r) => {
+        if (o.sortBy === 'jam') { const h = jamH(r); return h == null ? 'Jam belum diisi' : `${String(h).padStart(2, '0')}.00`; }
+        if (o.sortBy === 'tempat') return r.tempat ? String(r.tempat) : 'Tempat belum diisi';
+        return null;
+    };
+    const groups = {};
+    list.forEach(r => { const g = groupKey(r); if (g != null) { groups[g] = groups[g] || { n: 0, pax: 0 }; groups[g].n++; groups[g].pax += pax(r); } });
+    const cols = 6 + (o.showMenu ? 1 : 0) + (o.showHarga ? 1 : 0) + (o.showDp ? 1 : 0);
+
+    const menuCell = (r) => {
+        if (Array.isArray(r.menus) && r.menus.length > 0) {
+            return '<ul class="menu">' + r.menus.map(m => {
+                const qty = parseInt(m.quantity) || 0;
+                const price = (typeof m.price === 'number') ? m.price : (menuPrices[m.name] || 0);
+                const details = detailMenu[m.name] || [];
+                return `<li><span class="q">${esc(m.quantity)}</span><span class="n">${esc(m.name)}${o.showHarga ? ` <span class="pr">${formatRupiah(price)} × ${qty}</span>` : ''}${details.length ? `<span class="det">${esc(details.join(' · '))}</span>` : ''}</span></li>`;
+            }).join('') + '</ul>';
+        }
+        return r.menu ? `<span class="plain">${esc(r.menu)}</span>` : '<span class="muted">Belum ada menu</span>';
+    };
+
+    let rowsHtml = '', lastGroup, no = 0;
+    list.forEach(r => {
+        const g = groupKey(r);
+        if (g != null && g !== lastGroup) {
+            rowsHtml += `<tr class="grp"><td colspan="${cols}"><span class="gt">${o.sortBy === 'jam' ? 'PUKUL ' : ''}${esc(g)}</span><span class="gl"></span><span class="gs">${groups[g].n} reservasi · ${groups[g].pax} pax</span></td></tr>`;
+            lastGroup = g;
+        }
+        no++;
+        const dp = parseFloat(r.dp) || 0;
+        const big = pax(r) >= ROMBONGAN;
+        const noteRow = (o.showNote && r.tambahan) ? `<div class="nt">${I.note}<span>${esc(r.tambahan)}</span></div>` : '';
+        rowsHtml += `<tr class="row${no % 2 === 0 ? ' alt' : ''}">
+            <td class="c no">${no}</td>
+            <td class="jam"><span class="pill">${esc(r.jam) || '—'}</span></td>
+            <td class="tamu"><span class="nm">${esc(r.nama) || '—'}</span>${big ? `<span class="tag">${I.star}Rombongan</span>` : ''}${o.showKontak && r.nomorHp ? `<small>${I.tel}${esc(r.nomorHp)}</small>` : ''}<span class="where">${I.pin}${esc(r.tempat) || '—'}</span>${noteRow}</td>
+            <td class="c pax"><b>${pax(r) || '—'}</b><small>pax</small></td>
+            ${o.showMenu ? `<td class="menucell">${menuCell(r)}</td>` : ''}
+            ${o.showHarga ? `<td class="num tot">${rp(getReservationOrderTotal(r))}</td>` : ''}
+            ${o.showDp ? `<td class="num dp">${dp > 0 ? `<span class="ok">✓ ${formatRupiah(dp)}</span>${r.tipeDp ? `<small>${esc(r.tipeDp)}</small>` : ''}` : '<span class="belum">BELUM DP</span>'}</td>` : ''}
+            <td class="c cek"><span class="box"></span></td>
+        </tr>`;
+    });
+
+    const kpi = (icon, label, value, sub) => `<div class="kpi${String(value).startsWith("Rp") ? " money" : ""}">${icon}<div><span>${label}</span><b>${value}</b>${sub ? `<em>${sub}</em>` : ''}</div></div>`;
+    const kpis = [
+        // Selalu ada (tanpa angka uang) supaya laporan tetap penuh & berguna untuk tim walau DP/harga disembunyikan.
+        kpi(I.cal, 'Reservasi', list.length, `${tList.length} tempat terpakai`),
+        kpi(I.ppl, 'Total tamu', o.totalPax + ' <small>pax</small>', list.length ? `rata-rata ${Math.round(o.totalPax / list.length)} pax / meja` : ''),
+        ...(peakInfo ? [kpi(I.chart, 'Jam tersibuk', peakInfo.jam, `${peakInfo.pax} pax · ${peakInfo.n} reservasi`)] : []),
+        ...(!(o.showDp && o.showHarga) ? [kpi(I.star, 'Rombongan', rombongan + ' <small>grup</small>', `${ROMBONGAN} pax ke atas`)] : []),
+        ...(o.showDp ? [kpi(I.wal, 'DP terkumpul', rp(o.totalDp), `<span class="meter"><b style="width:${pctDp}%"></b></span>${sudahDp} dari ${list.length} sudah DP`)] : []),
+        ...(o.showHarga ? [kpi(I.cash, 'Estimasi omset', rp(o.totalOmset), 'sebelum PPN')] : []),
+    ].join('');
+
+    const urut = { jam: 'waktu', nama: 'nama tamu', tempat: 'tempat' }[o.sortBy] || 'waktu';
+    const foot = `<tr><td colspan="3" class="ft-l">TOTAL ${list.length} RESERVASI</td><td class="c">${o.totalPax}</td>${o.showMenu ? '<td></td>' : ''}${o.showHarga ? `<td class="num">${rp(o.totalOmset)}</td>` : ''}${o.showDp ? `<td class="num">${rp(o.totalDp)}</td>` : ''}<td></td></tr>`;
+    const terraces = `<svg class="terr" viewBox="0 0 400 60" preserveAspectRatio="none">${[0, 1, 2, 3, 4, 5].map(k => `<path d="M0 ${12 + k * 9} C80 ${4 + k * 9} 140 ${20 + k * 9} 220 ${12 + k * 9} S340 ${4 + k * 9} 400 ${12 + k * 9}" />`).join('')}</svg>`;
+
+    return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
+<title>Daftar Reservasi – ${esc(o.tanggalPanjang)}</title>
+<style>
+  @page { size: A4; margin: 11mm 10mm 13mm;
+    @bottom-left { content: "Dolan Sawah · Daftar Reservasi ${esc(o.tanggalPanjang)}"; font: 7.5pt "Segoe UI", Arial, sans-serif; color: #555; }
+    @bottom-right { content: "Halaman " counter(page) " / " counter(pages); font: 7.5pt "Segoe UI", Arial, sans-serif; color: #555; } }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html { background: #e6e6e6; }
+  body { margin: 0; color: #111; font: 9pt/1.35 "Segoe UI", Arial, Helvetica, sans-serif; font-variant-numeric: tabular-nums; }
+  .page { background: #fff; max-width: 210mm; margin: 16px auto; padding: 11mm 10mm; box-shadow: 0 2px 14px rgba(0,0,0,.18); }
+  @media print { html { background: #fff; } .page { margin: 0; padding: 0; max-width: none; box-shadow: none; } }
+  svg { width: 14px; height: 14px; fill: none; stroke: #000; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* Kepala */
+  .hero { position: relative; display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; border-bottom: 2.5pt solid #000; overflow: hidden; }
+  .hero .terr { position: absolute; right: 0; top: 0; width: 46%; height: 100%; stroke: #d0d0d0; stroke-width: 1.1; }
+  svg.logo { width: 54px; height: 54px; stroke: none; position: relative; }
+  .ttl { position: relative; flex: 1; }
+  .brand { font-size: 8pt; font-weight: 800; letter-spacing: .34em; }
+  .brand small { font-weight: 400; letter-spacing: .1em; color: #555; margin-left: 6px; }
+  h1 { margin: 0; font-size: 22pt; line-height: 1.05; font-weight: 800; letter-spacing: -.015em; }
+  .datebox { position: relative; display: flex; align-items: stretch; border: 1.5pt solid #000; background: #fff; }
+  .datebox .dd { background: #000; color: #fff; font-size: 24pt; font-weight: 800; line-height: 1; padding: 6px 10px; display: flex; align-items: center; }
+  .datebox .dm { padding: 5px 10px; display: flex; flex-direction: column; justify-content: center; }
+  .datebox .dm b { font-size: 10.5pt; } .datebox .dm span { font-size: 8pt; }
+  .meta { display: flex; justify-content: space-between; font-size: 7.3pt; color: #444; margin: 4px 0 10px; }
+
+  /* KPI */
+  .kpis { display: flex; gap: 6px; margin-bottom: 8px; }
+  .kpi { flex: 1 1 0; min-width: 0; }
+  .kpi.money { flex-grow: 1.35; }
+  .kpi { display: flex; gap: 7px; align-items: flex-start; border: 1pt solid #000; border-radius: 6px; padding: 7px 8px; }
+  .kpi > svg { width: 17px; height: 17px; margin-top: 1px; }
+  .kpi span { display: block; font-size: 6.6pt; letter-spacing: .12em; text-transform: uppercase; color: #333; }
+  .kpi b { display: block; font-size: 12pt; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+  .kpi b small { font-size: 7.5pt; font-weight: 600; }
+  .kpi em { display: block; font-style: normal; font-size: 6.6pt; color: #444; margin-top: 2px; }
+  .meter { display: block; height: 4px; border: .6pt solid #000; border-radius: 3px; margin: 2px 0 2px; overflow: hidden; }
+  .meter b { display: block; height: 100%; background: #000; }
+
+  /* Grafik */
+  .insights { display: grid; grid-template-columns: 1.55fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .panel { border: 1pt solid #000; border-radius: 6px; padding: 7px 9px 6px; }
+  .ph { display: flex; align-items: center; gap: 5px; font-size: 7pt; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 5px; }
+  .ph em { margin-left: auto; font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: #333; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 62px; }
+  .bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .bar b { width: 100%; background: repeating-linear-gradient(45deg, #000 0 1.3px, #fff 1.3px 3.2px); border: .8pt solid #000; border-bottom: 0; min-height: 0; }
+  .bar.peak b { background: #000; }
+  .bar i { font-style: normal; font-size: 6.5pt; font-weight: 700; }
+  .bar span { font-size: 6.3pt; color: #333; border-top: .8pt solid #000; width: 100%; text-align: center; padding-top: 1px; }
+  .pl { display: grid; grid-template-columns: 1fr 1.1fr auto; align-items: center; gap: 6px; font-size: 7.5pt; margin: 2.5px 0; }
+  .pn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pb { height: 7px; border: .7pt solid #000; border-radius: 4px; overflow: hidden; }
+  .pb b { display: block; height: 100%; background: #000; }
+  .pv { font-size: 7pt; color: #333; white-space: nowrap; }
+
+  /* Rekap dapur */
+  .kitchen { border: 1.5pt solid #000; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+  .kh { display: flex; align-items: center; gap: 6px; background: #000; color: #fff; padding: 4px 9px; font-size: 7.5pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+  .kh svg { stroke: #fff; } .kh em { margin-left: auto; font-style: normal; font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 7pt; }
+  .kgrid { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .ki { display: flex; align-items: baseline; gap: 6px; padding: 5px 9px; border-right: .5pt dashed #888; border-top: .5pt dashed #888; margin-top: -.5pt; }
+  .ki b { font-size: 13pt; font-weight: 800; min-width: 22px; text-align: right; } .ki span { font-size: 8pt; }
+
+  /* Tabel */
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; } tfoot { display: table-row-group; }
+  th { font-size: 6.8pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; text-align: left; padding: 5px 5px; border-top: 1.5pt solid #000; border-bottom: 1.5pt solid #000; }
+  th.c, td.c { text-align: center; } th.num, td.num { text-align: right; white-space: nowrap; }
+  td { padding: 6px 5px; vertical-align: top; border-bottom: .5pt solid #bdbdbd; }
+  tr.row { break-inside: avoid; page-break-inside: avoid; }
+  tr.alt td { background: #f3f3f3; }
+  tr.grp { break-after: avoid; page-break-after: avoid; }
+  tr.grp td { background: #fff; border-bottom: 0; padding: 10px 0 3px; }
+  tr.grp td { display: table-cell; }
+  .gt { display: inline-block; background: #000; color: #fff; font-weight: 800; font-size: 8pt; letter-spacing: .08em; padding: 2px 8px; border-radius: 3px; }
+  .gs { float: right; font-size: 7.5pt; font-weight: 600; padding-top: 2px; }
+  td.no { width: 20px; color: #555; font-size: 7.5pt; padding-top: 8px; }
+  td.jam { width: 58px; padding-top: 7px; }
+  .pill { display: inline-block; border: 1.3pt solid #000; border-radius: 10px; padding: 1px 7px; font-weight: 800; font-size: 11pt; }
+  td.tamu { min-width: 150px; }
+  td.tamu .nm { display: block; font-size: 14.5pt; font-weight: 800; line-height: 1.12; letter-spacing: -.01em; padding-bottom: 2px; border-bottom: 1.6pt solid #000; margin-bottom: 3px; }
+  td.tamu .tag { margin: 1px 0 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; border: .8pt solid #000; border-radius: 8px; padding: 0 5px 0 3px; font-size: 6.3pt; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px; }
+  .tag svg { width: 9px; height: 9px; fill: #000; stroke-width: 1; }
+  td small, .where { display: flex; align-items: center; gap: 3px; font-size: 7.5pt; color: #222; margin-top: 2px; }
+  td small svg, .where svg { width: 10px; height: 10px; stroke-width: 2; }
+  .nt { display: flex; gap: 5px; margin-top: 5px; padding: 4px 7px 4px 6px; border: 1pt solid #000; border-left-width: 3.5pt; border-radius: 3px; background: #fff; font-size: 9pt; line-height: 1.3; font-weight: 600; }
+  .nt::before { content: 'CATATAN'; flex: none; font-size: 6.3pt; font-weight: 800; letter-spacing: .1em; padding-top: 2px; }
+  .nt svg { display: none; }
+  td.pax { width: 36px; } td.pax b { display: block; font-size: 15pt; font-weight: 800; line-height: 1; } td.pax small { display: block; font-size: 6.3pt; margin: 0; }
+  ul.menu { list-style: none; margin: 0; padding: 0; font-size: 8.3pt; }
+  ul.menu li { display: flex; gap: 5px; margin-bottom: 2px; }
+  ul.menu .q { flex: none; min-width: 17px; height: 15px; border: 1pt solid #000; border-radius: 3px; font-weight: 800; font-size: 7.5pt; text-align: center; line-height: 13px; }
+  ul.menu .pr { color: #444; font-size: 7pt; white-space: nowrap; }
+  ul.menu .det { display: block; color: #555; font-size: 7pt; }
+  .plain { font-size: 8.3pt; } .muted { color: #777; font-style: italic; font-size: 8pt; }
+  td.tot { font-weight: 700; }
+  td.dp small { justify-content: flex-end; }
+  .ok { font-weight: 700; }
+  .belum { display: inline-block; border: 1.2pt dashed #000; padding: 0 4px; font-size: 6.8pt; font-weight: 800; letter-spacing: .06em; }
+  td.cek { width: 30px; } .box { display: inline-block; width: 12px; height: 12px; border: 1.2pt solid #000; border-radius: 2px; margin-top: 3px; }
+  tfoot td { border-top: 2pt solid #000; border-bottom: 2pt solid #000; font-weight: 800; padding: 7px 5px; background: #fff; }
+  .ft-l { letter-spacing: .12em; font-size: 7.5pt; }
+  .end { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; break-inside: avoid; }
+  .end .fine { font-size: 6.8pt; color: #444; max-width: 46%; }
+  .sign { display: flex; gap: 22px; font-size: 7.5pt; }
+  .sign div { width: 120px; text-align: center; } .sign .line { border-top: .8pt solid #000; margin-top: 38px; padding-top: 3px; }
+  .where { font-weight: 700; font-size: 8.5pt; }
+  body.lega ul.menu { font-size: 9.5pt; } body.lega ul.menu .det { font-size: 7.6pt; } body.lega ul.menu .q { height: 16px; line-height: 14px; font-size: 8.3pt; }
+</style></head><body class="${!o.showHarga && !o.showDp ? 'lega' : ''}"><div class="page">
+  <div class="hero">${terraces}${I.logo}
+    <div class="ttl"><div class="brand">DOLAN SAWAH</div><h1>Daftar Reservasi</h1></div>
+    <div class="datebox"><div class="dd">${esc(o.tanggalPanjang.split(', ')[1].split(' ')[0])}</div><div class="dm"><b>${esc(o.tanggalPanjang.split(', ')[0])}</b><span>${esc(o.tanggalPanjang.split(', ')[1].split(' ').slice(1).join(' '))}</span></div></div>
+  </div>
+  <div class="meta"><span>Diurutkan menurut ${urut}</span><span>Dicetak ${dicetak}</span></div>
+  <div class="kpis">${kpis}</div>
+  <div class="insights">${chartHtml}${tempatHtml}</div>
+  ${dapurHtml}
+  <table>
+    <thead><tr><th class="c">#</th><th>Jam</th><th>Tamu · Tempat${o.showNote ? ' · Catatan' : ''}</th><th class="c">Pax</th>${o.showMenu ? '<th>Pesanan</th>' : ''}${o.showHarga ? '<th class="num">Total</th>' : ''}${o.showDp ? '<th class="num">DP</th>' : ''}<th class="c">Hadir</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+    <tfoot>${foot}</tfoot>
+  </table>
+  <div class="end"><div class="fine">${o.showHarga ? 'Total = estimasi pesanan sebelum PPN. ' : ''}Reservasi yang dibatalkan tidak dicantumkan. Arsir hitam pada grafik = jam tersibuk.</div>
+  <div class="sign"><div><div class="line">Disiapkan oleh</div></div><div><div class="line">Diperiksa oleh</div></div></div></div>
+</div></body></html>`;
 }
 
 
