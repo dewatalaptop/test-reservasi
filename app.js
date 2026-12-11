@@ -363,10 +363,11 @@ function initInboxListener() {
     unsubscribeRequests = db.collection('reservation_requests')
         .onSnapshot(snapshot => {
             // 1. Update Cache Lokal
+            // Permintaan ditolak / kedaluwarsa disimpan (tidak dihapus) tapi tidak tampil di inbox -- sama seperti dasbor 5672231.
             requestsCache = snapshot.docs.map(d => ({
                 id: d.id, 
                 ...d.data()
-            }));
+            })).filter(r => r.status !== 'ditolak' && r.status !== 'kedaluwarsa');
             // Terbaru di atas; yang tanpa createdAt dianggap terbaru agar tidak terlewat
             const ts = r => (r.createdAt && r.createdAt.seconds) ? r.createdAt.seconds : Infinity;
             requestsCache.sort((a, b) => ts(b) - ts(a));
@@ -686,6 +687,7 @@ async function approveRequest(id) {
                 tx.delete(oldReqRef);
             });
             
+            catatAudit('setujui', 'reservations', newResRef.id, req || null, newData);
             showToast('Berhasil! Data masuk ke kalender.', 'success');
 
         } catch (e) { 
@@ -700,10 +702,23 @@ async function approveRequest(id) {
 /**
  * LOGIKA REJECT REQUEST
  */
+// Riwayat (audit_log) bersama dasbor 5672231: siapa menolak/menyetujui/menghapus apa. Gagal mencatat tidak boleh menghalangi aksi.
+function catatAudit(aksi, koleksi, dokId, sebelum, sesudah) {
+    try {
+        const u = auth.currentUser;
+        const entri = (window.ReservasiCore && ReservasiCore.buatCatatanAudit)
+            ? ReservasiCore.buatCatatanAudit(aksi, koleksi, dokId, sebelum, sesudah, u && u.email)
+            : { aksi, koleksi, dokId: String(dokId || ''), nama: String(((sesudah || sebelum || {}).nama) || '').slice(0, 80), tanggal: String(((sesudah || sebelum || {}).date) || ''), oleh: String((u && u.email) || ''), perubahan: {} };
+        entri.via = 'Dolan Sawah Manager';
+        entri.at = firebase.firestore.FieldValue.serverTimestamp();
+        db.collection('audit_log').add(entri).catch(err => console.warn('audit_log gagal:', err && err.message));
+    } catch (err) { console.warn('audit_log gagal:', err && err.message); }
+}
+
 async function rejectRequest(id) {
     const result = await Swal.fire({
         title: 'Tolak Permintaan?',
-        text: "Data ini akan dihapus permanen dari inbox.",
+        text: "Permintaan ditandai ditolak dan hilang dari inbox (data tetap tersimpan).",
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#ef4444',
@@ -715,8 +730,11 @@ async function rejectRequest(id) {
     if (result.isConfirmed) {
         showLoader();
         try {
-            await db.collection('reservation_requests').doc(id).delete();
-            showToast('Permintaan ditolak & dihapus.', 'success');
+            // TIDAK dihapus: dulu dihapus permanen tanpa jejak (reservasi hilang, 2026-12-11). Sekarang hanya status + catatan riwayat.
+            const sebelum = requestsCache.find(x => x.id === id) || null;
+            await db.collection('reservation_requests').doc(id).update({ status: 'ditolak', rejectedAt: firebase.firestore.FieldValue.serverTimestamp() });
+            catatAudit('tolak', 'reservation_requests', id, sebelum, Object.assign({}, sebelum || {}, { status: 'ditolak' }));
+            showToast('Permintaan ditolak.', 'success');
         } catch(e) { 
             console.error("Reject Error:", e);
             showToast('Gagal menghapus data.', 'error'); 
@@ -1315,7 +1333,9 @@ async function hapusReservasi(id) {
   if (result.isConfirmed) {
       showLoader();
       try { 
+          const snapHapus = await db.collection('reservations').doc(id).get();
           await db.collection('reservations').doc(id).delete(); 
+          catatAudit('hapus', 'reservations', id, snapHapus.exists ? snapHapus.data() : null, null);
           showToast("Data telah dihapus.", "success"); 
           closePopup('editFormPopup'); 
       } catch (e) { console.error(e); showToast("Gagal menghapus data.", "error"); } 
